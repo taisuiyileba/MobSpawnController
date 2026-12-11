@@ -1,0 +1,35 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.mobspawncontroller.fabric.behavior.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "BehaviorTargetAccess",
+    "BreakDoorMixin",
+    "CausedBlockDamageMixin",
+    "ChickenEggMixin",
+    "ContinuedElephantForageMixin",
+    "ContinuedWhaleMixin",
+    "DeathRewardsMixin",
+    "DragonDamageMixin",
+    "EndermanBlockGoalsMixin",
+    "EndermanPlayerGoalMixin",
+    "FabricExplosionMixin",
+    "FarmerWorkMixin",
+    "FarmlandMixin",
+    "MobActionsMixin",
+    "MountMixin",
+    "NearestPlayerGoalMixin",
+    "PortalBlockMixin",
+    "RavagerDamageMixin",
+    "SlimeDeathMixin",
+    "SmallFireballDamageMixin",
+    "SnowTrailMixin",
+    "SpawnerAiMixin",
+    "TargetSelectorAccess",
+    "ZombieAidMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

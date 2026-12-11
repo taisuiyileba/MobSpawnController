@@ -1,0 +1,35 @@
+{
+  "required": true,
+  "package": "com.mobspawncontroller.mixin",
+  "compatibilityLevel": "JAVA_${java_version}",
+  "mixins": [
+    "MobFinalizeSpawnMixin",
+    "NaturalSpawnerBoostMixin",
+    "ServerChunkCacheSpawnMixin",
+    "NaturalSpawnerCapMixin",
+    "LocalMobCapMixin",
+    "MobLoadoutMixin",
+    "ServerLevelLoadoutMixin",
+    "ServerLevelSpawnMixin",
+    "WorldGenRegionSpawnMixin",
+    "source.AllayDuplicationMixin",
+    "source.AnimalBreedingMixin",
+    "source.BaseSpawnerMixin",
+    "source.CarvedPumpkinBlockMixin",
+    "source.DriedGhastBlockMixin",
+    "source.FoxBreedingMixin",
+    "source.FrogspawnBlockMixin",
+    "source.MobConversionMixin",
+    "source.ShulkerDuplicationMixin",
+    "source.SnifferEggBlockMixin",
+    "source.SpawnEggItemMixin",
+    "source.SummonCommandMixin",
+    "source.ThrownEggMixin",
+    "source.TrialSpawnerMixin",
+    "source.TurtleEggBlockMixin",
+    "source.VillagerBreedingMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

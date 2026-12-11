@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "com.mobspawncontroller.fabric.mixin",
+  "compatibilityLevel": "JAVA_${java_version}",
+  "mixins": [
+    "NaturalSpawnerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
