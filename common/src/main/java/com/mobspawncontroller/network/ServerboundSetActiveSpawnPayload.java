@@ -14,7 +14,7 @@ public record ServerboundSetActiveSpawnPayload(ResourceLocation mobId, ActiveSpa
         implements CustomPacketPayload {
 
     public static final Type<ServerboundSetActiveSpawnPayload> TYPE =
-            new Type<>(MobSpawnController.id("set_extra_spawn"));
+            new Type<>(MobSpawnController.id("set_extra_spawn_v2"));
     public static final StreamCodec<RegistryFriendlyByteBuf, ServerboundSetActiveSpawnPayload> STREAM_CODEC =
             StreamCodec.of(ServerboundSetActiveSpawnPayload::write, ServerboundSetActiveSpawnPayload::read);
 

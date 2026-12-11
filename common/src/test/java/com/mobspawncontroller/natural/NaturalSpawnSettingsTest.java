@@ -12,6 +12,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NaturalSpawnSettingsTest {
@@ -49,6 +50,7 @@ class NaturalSpawnSettingsTest {
         NaturalSpawnSettings legacy = NaturalSpawnSettingsJsonCodec.decode(new JsonObject());
         assertTrue(legacy.appliesTo(MobSpawnType.NATURAL));
         assertFalse(legacy.appliesTo(MobSpawnType.COMMAND));
+        assertNull(legacy.minRestDays());
 
         JsonObject unrestrictedJson = new JsonObject();
         unrestrictedJson.add("spawn_types", new JsonArray());
@@ -109,7 +111,7 @@ class NaturalSpawnSettingsTest {
                 defaults.minHeight(), defaults.maxHeight(),
                 -4, 50,
                 defaults.minTime(), defaults.maxTime(),
-                -1, -2,
+                -1, -2, -3,
                 List.of(-1, 2, 2, 8), List.of(7),
                 -1.0, -2.0, -3.0, -4.0, -5.0, -6.0,
                 null, null, null, null, null,
@@ -126,6 +128,7 @@ class NaturalSpawnSettingsTest {
         assertEquals(0, normalized.minTotalLight());
         assertEquals(15, normalized.maxTotalLight());
         assertEquals(0, normalized.minDay());
+        assertNull(normalized.minRestDays());
         assertEquals(List.of(2), normalized.moonPhases());
         assertEquals(List.of("early_spring", "mid_spring", "late_spring", "mid_winter"),
                 normalized.seasons());
@@ -145,7 +148,7 @@ class NaturalSpawnSettingsTest {
                 -32, 180,
                 1, 12,
                 18000, 6000,
-                2, 42,
+                2, 42, 3,
                 List.of(0, 3, 7), List.of(2, 5),
                 12.5, 96.0,
                 24.0, 1024.0,

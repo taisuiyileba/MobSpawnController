@@ -32,3 +32,25 @@ loom {
         }
     }
 }
+
+// A separate test mod. Never includes test classes or metadata in the released jar.
+sourceSets {
+    behaviorTest {
+        compileClasspath += main.compileClasspath + main.output
+        runtimeClasspath += main.runtimeClasspath + main.output
+    }
+}
+loom {
+    mods {
+        mobspawncontroller { sourceSet sourceSets.main }
+        msc_behavior_tests { sourceSet sourceSets.behaviorTest }
+    }
+    runs {
+        behaviorGameTest {
+            server()
+            source sourceSets.behaviorTest
+            vmArg "-Dfabric-api.gametest"
+            runDir "build/behavior-gametest"
+        }
+    }
+}

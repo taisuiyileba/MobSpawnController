@@ -1,10 +1,12 @@
 package com.mobspawncontroller.neoforge;
 
 import com.mobspawncontroller.client.gui.MobSpawnControllerScreen;
+import com.mobspawncontroller.network.ServerboundSetNaturalSpawnPayload;
 import com.mobspawncontroller.platform.NetworkBridge;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
@@ -35,7 +37,9 @@ public final class MobSpawnControllerNeoForgeClient {
 
             @Override
             public void sendToPlayer(ServerPlayer player, CustomPacketPayload payload) {
-                PacketDistributor.sendToPlayer(player, payload);
+                if (player.connection.hasChannel(payload.type())) {
+                    PacketDistributor.sendToPlayer(player, payload);
+                }
             }
         });
         modBus.addListener(MobSpawnControllerNeoForgeClient::onRegisterKeyMappings);
@@ -54,7 +58,11 @@ public final class MobSpawnControllerNeoForgeClient {
 
         while (OPEN_GUI_KEY.consumeClick()) {
             if (mc.screen == null) {
-                mc.setScreen(new MobSpawnControllerScreen());
+                if (mc.player.connection.hasChannel(ServerboundSetNaturalSpawnPayload.TYPE)) {
+                    mc.setScreen(new MobSpawnControllerScreen());
+                } else {
+                    mc.player.displayClientMessage(Component.translatable("gui.mobspawncontroller.incompatible_server"), true);
+                }
             }
         }
     }

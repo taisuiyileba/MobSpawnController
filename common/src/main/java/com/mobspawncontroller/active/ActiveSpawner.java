@@ -3,6 +3,7 @@ package com.mobspawncontroller.active;
 import com.mobspawncontroller.command.MobSpawnManager;
 import com.mobspawncontroller.compat.SereneSeasonsCompat;
 import com.mobspawncontroller.natural.NaturalSpawnSettings;
+import com.mobspawncontroller.natural.PlayerRestCondition;
 import com.mobspawncontroller.natural.SpawnInterception;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -59,7 +60,12 @@ public final class ActiveSpawner {
             if (entityType == null || reachedWorldCap(level, entityType, settings.maxWorldCount())) {
                 continue;
             }
-            spawnRule(level, players, entityType, settings);
+            Integer minRestDays = settings.minRestDays();
+            List<? extends Player> eligiblePlayers = minRestDays == null ? players : players.stream()
+                    .filter(player -> PlayerRestCondition.matches(player, minRestDays)).toList();
+            if (!eligiblePlayers.isEmpty()) {
+                spawnRule(level, eligiblePlayers, entityType, settings);
+            }
         }
     }
 

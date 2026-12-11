@@ -1,6 +1,9 @@
 package com.mobspawncontroller.network;
 
+import com.google.gson.JsonObject;
 import com.mobspawncontroller.active.ActiveSpawnSettings;
+import com.mobspawncontroller.active.ActiveSpawnSettingsJsonCodec;
+import com.mobspawncontroller.natural.NaturalSpawnSettingsJsonCodec;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -30,13 +33,18 @@ class ClientboundSyncRulesPayloadTest {
         Set<ResourceLocation> attributeMobs = new HashSet<>();
         attributeMobs.add(mobId);
         Map<ResourceLocation, ActiveSpawnSettings> activeSettings = new HashMap<>();
-        activeSettings.put(mobId, ActiveSpawnSettings.defaults());
+        JsonObject activeConfig = new JsonObject();
+        activeConfig.addProperty("min_rest_days", 5);
+        activeSettings.put(mobId, ActiveSpawnSettingsJsonCodec.decode(activeConfig));
+        JsonObject naturalConfig = new JsonObject();
+        naturalConfig.addProperty("min_rest_days", 3);
 
         Set<ResourceLocation> loadoutMobs = new HashSet<>();
         loadoutMobs.add(mobId);
 
         ClientboundSyncRulesPayload payload = new ClientboundSyncRulesPayload(
-                rules, attributeMobs, Map.of(), activeSettings, loadoutMobs);
+                rules, attributeMobs, Map.of(mobId, NaturalSpawnSettingsJsonCodec.decode(naturalConfig)),
+                activeSettings, loadoutMobs);
 
         mobRules.put(MobSpawnType.COMMAND, false);
         rules.clear();

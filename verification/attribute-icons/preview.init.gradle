@@ -1,0 +1,15 @@
+// Isolated client preview; no verification classes enter release jars.
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    if (root.findProject(':fabric') == null) return
+    def target = root.project(':fabric')
+    target.tasks.withType(JavaExec).configureEach {
+        if (name == 'runClient') {
+            javaLauncher.set(target.javaToolchains.launcherFor {
+                languageVersion = JavaLanguageVersion.of(Integer.parseInt(root.property('java_version')))
+            })
+        }
+    }
+    target.loom.runs.client.runDir(target.projectDir.toPath().relativize(root.file('build/attribute-icons-client').toPath()).toString())
+    target.loom.runs.client.programArgs('--username', 'IconPreview', '--width', '1100', '--height', '760')
+}

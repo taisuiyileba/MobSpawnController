@@ -3,7 +3,8 @@ package com.mobspawncontroller.fabric;
 import com.mobspawncontroller.MobSpawnController;
 import com.mobspawncontroller.active.ActiveSpawner;
 import com.mobspawncontroller.command.MobSpawnCommand;
-import com.mobspawncontroller.network.ClientboundSyncAttributesPayload;
+import com.mobspawncontroller.network.*;
+import com.mobspawncontroller.fabric.behavior.FabricBehaviors;
 import com.mobspawncontroller.network.ClientboundSyncLoadoutPayload;
 import com.mobspawncontroller.network.ClientboundSyncRulesPayload;
 import com.mobspawncontroller.network.ClientboundSyncStructuresPayload;
@@ -35,6 +36,7 @@ public final class MobSpawnControllerFabric implements ModInitializer {
         ModCompat.setModLoadedChecker(FabricLoader.getInstance()::isModLoaded);
         MobSpawnController.setConfigDirectory(FabricLoader.getInstance().getConfigDir());
         MobSpawnController.init();
+        FabricBehaviors.register();
         registerPayloads();
 
         NetworkBridge.setSender(new NetworkBridge.PacketSender() {
@@ -44,6 +46,10 @@ public final class MobSpawnControllerFabric implements ModInitializer {
 
             @Override
             public void sendToPlayer(ServerPlayer player, CustomPacketPayload payload) {
+                if (payload instanceof ClientboundSyncRulesPayload rules && ServerPlayNetworking.canSend(player, BehaviorRules.TYPE)) {
+                    ServerPlayNetworking.send(player, new BehaviorRules(rules));
+                    return;
+                }
                 if (!ServerPlayNetworking.canSend(player, payload.type())) {
                     return;
                 }
@@ -59,6 +65,11 @@ public final class MobSpawnControllerFabric implements ModInitializer {
     }
 
     private static void registerPayloads() {
+        PayloadTypeRegistry.playC2S().register(BehaviorRequest.TYPE, BehaviorRequest.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(BehaviorSync.TYPE, BehaviorSync.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(BehaviorRules.TYPE, BehaviorRules.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(BehaviorRequest.TYPE,
+            (p,ctx)->ctx.server().execute(()->FabricBehaviors.handle(p,ctx.player())));
         PayloadTypeRegistry.playC2S().register(ServerboundToggleSpawnPayload.TYPE,
                 ServerboundToggleSpawnPayload.STREAM_CODEC);
         PayloadTypeRegistry.playC2S().register(ServerboundRequestRulesPayload.TYPE,

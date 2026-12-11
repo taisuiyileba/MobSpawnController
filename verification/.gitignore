@@ -1,0 +1,3 @@
+# Local reports, screenshots, logs, and Python bytecode.
+results/
+__pycache__/

@@ -28,6 +28,7 @@ public final class ActiveSpawnSettingsJsonCodec {
         addNullable(json, "max_height", settings.maxHeight());
         addNullable(json, "min_day", settings.minDay());
         addNullable(json, "max_day", settings.maxDay());
+        addNullable(json, "min_rest_days", settings.minRestDays());
         addNullable(json, "min_time", settings.minTime());
         addNullable(json, "max_time", settings.maxTime());
         addNullable(json, "min_total_light", settings.minTotalLight());
@@ -83,6 +84,7 @@ public final class ActiveSpawnSettingsJsonCodec {
                 getInt(json, "min_distance", 24), getInt(json, "max_distance", 64),
                 getNullableInt(json, "min_height"), getNullableInt(json, "max_height"),
                 getNullableInt(json, "min_day"), getNullableInt(json, "max_day"),
+                getNullableInt(json, "min_rest_days"),
                 getNullableInt(json, "min_time"), getNullableInt(json, "max_time"),
                 getNullableInt(json, "min_total_light"), getNullableInt(json, "max_total_light"),
                 getNullableInt(json, "max_world_count"), getNullableInt(json, "max_nearby_count"),

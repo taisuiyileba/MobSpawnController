@@ -1,6 +1,7 @@
 package com.mobspawncontroller.client.gui;
 
 import com.mobspawncontroller.active.ActiveSpawnSettings;
+import com.mobspawncontroller.behavior.BehaviorBridge;
 import com.mobspawncontroller.client.ClientRuleSync;
 import com.mobspawncontroller.client.MobListFilter;
 import com.mobspawncontroller.network.ServerboundRequestRulesPayload;
@@ -71,8 +72,10 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
             "gui.mobspawncontroller.filter.partially_enabled",
             "gui.mobspawncontroller.filter.disabled"
     );
-    private final List<String> attributeStatusOptions = Arrays.asList(
+    private final List<String> attributeStatusOptions = new ArrayList<>(List.of(
             "gui.mobspawncontroller.filter.all_attributes",
+            "gui.mobspawncontroller.filter.spawn_rules_modified",
+            "gui.mobspawncontroller.filter.spawn_rules_unmodified",
             "gui.mobspawncontroller.filter.attributes_modified",
             "gui.mobspawncontroller.filter.attributes_unmodified",
             "gui.mobspawncontroller.filter.natural_modified",
@@ -81,17 +84,23 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
             "gui.mobspawncontroller.filter.active_unmodified",
             "gui.mobspawncontroller.filter.loadout_modified",
             "gui.mobspawncontroller.filter.loadout_unmodified"
-    );
+    ));
 
     private Map<ResourceLocation, EnumMap<MobSpawnType, Boolean>> rules = new HashMap<>();
     private Set<ResourceLocation> attributeModifiedMobIds = new HashSet<>();
     private Map<ResourceLocation, NaturalSpawnSettings> naturalSpawnSettings = new HashMap<>();
     private Map<ResourceLocation, ActiveSpawnSettings> activeSpawnSettings = new HashMap<>();
     private Set<ResourceLocation> loadoutMobIds = new HashSet<>();
+    private boolean rulesReady, attributesReady, naturalReady, activeReady, loadoutReady;
+    private Set<ResourceLocation> behaviorMobIds;
     private List<ResourceLocation> allMobIds = new ArrayList<>();
     private List<ResourceLocation> filteredMobIds = new ArrayList<>();
 
     private double scrollOffset = 0;
+    private DropdownKind capturedDropdown;
+    private FilterPopup capturedPopup;
+    private double capturedGrip;
+    private static final int POPUP_GUTTER=9;
     private boolean draggingScrollbar = false;
     private double dragStartY = 0;
     private double dragStartOffset = 0;
@@ -110,12 +119,18 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
 
     public MobSpawnControllerScreen() {
         super(Component.literal("MobSpawnController"));
+        if (BehaviorBridge.clientAvailable()) {
+            attributeStatusOptions.add("gui.mobspawncontroller.filter.behavior_modified");
+            attributeStatusOptions.add("gui.mobspawncontroller.filter.behavior_unmodified");
+        }
     }
 
     @Override
     protected void init() {
+        capturedDropdown=null;
+        draggingScrollbar=false;
         int panelWidth = Math.min(this.width - 32, 440);
-        int panelHeight = Math.max(170, this.height - 32);
+        int panelHeight = Math.min(this.height, Math.max(118, this.height - 32));
         panelLeft = (this.width - panelWidth) / 2;
         panelRight = panelLeft + panelWidth;
         panelTop = (this.height - panelHeight) / 2;
@@ -161,32 +176,45 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
 
     @Override
     public void onRulesReceived(Map<ResourceLocation, EnumMap<MobSpawnType, Boolean>> newRules) {
+        rulesReady=true;
         this.rules = new HashMap<>(newRules);
         applyFilter();
     }
 
     @Override
     public void onAttributeModifiedMobsReceived(Set<ResourceLocation> mobIds) {
+        attributesReady=true;
         this.attributeModifiedMobIds = new HashSet<>(mobIds);
         applyFilter();
     }
 
     @Override
     public void onNaturalSpawnSettingsReceived(Map<ResourceLocation, NaturalSpawnSettings> settings) {
+        naturalReady=true;
         this.naturalSpawnSettings = new HashMap<>(settings);
         applyFilter();
     }
 
     @Override
     public void onActiveSpawnSettingsReceived(Map<ResourceLocation, ActiveSpawnSettings> settings) {
+        activeReady=true;
         this.activeSpawnSettings = new HashMap<>(settings);
         applyFilter();
     }
 
     @Override
     public void onLoadoutMobsReceived(Set<ResourceLocation> mobIds) {
+        loadoutReady=true;
         this.loadoutMobIds = new HashSet<>(mobIds);
         applyFilter();
+    }
+
+    @Override
+    public void onBehaviorMobsReceived(Set<ResourceLocation> mobIds) {
+        if (!mobIds.equals(behaviorMobIds)) {
+            behaviorMobIds = Set.copyOf(mobIds);
+            applyFilter();
+        }
     }
 
     public Map<ResourceLocation, EnumMap<MobSpawnType, Boolean>> getRules() {
@@ -232,6 +260,7 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
             return true;
         }
 
+        if (!rulesReady) return false;
         EnumMap<MobSpawnType, Boolean> mobRules = rules.get(id);
         boolean hasAnyRule = mobRules != null && !mobRules.isEmpty();
         if (selectedStatus.equals("gui.mobspawncontroller.filter.enabled")) {
@@ -264,33 +293,44 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
         if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.all_attributes")) {
             return true;
         }
+        if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.spawn_rules_modified") ||
+                selectedAttributeStatus.equals("gui.mobspawncontroller.filter.spawn_rules_unmodified")) {
+            var saved=rules.get(id);
+            return rulesReady && ((saved!=null && !saved.isEmpty()) == selectedAttributeStatus.endsWith(".spawn_rules_modified"));
+        }
         boolean modified = attributeModifiedMobIds.contains(id);
         if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.attributes_modified")) {
-            return modified;
+            return attributesReady && modified;
         }
         if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.attributes_unmodified")) {
-            return !modified;
+            return attributesReady && !modified;
         }
         boolean naturalModified = naturalSpawnSettings.containsKey(id);
         if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.natural_modified")) {
-            return naturalModified;
+            return naturalReady && naturalModified;
         }
         if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.natural_unmodified")) {
-            return !naturalModified;
+            return naturalReady && !naturalModified;
         }
         boolean activeModified = activeSpawnSettings.containsKey(id);
         if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.active_modified")) {
-            return activeModified;
+            return activeReady && activeModified;
         }
         if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.active_unmodified")) {
-            return !activeModified;
+            return activeReady && !activeModified;
         }
         boolean loadoutModified = loadoutMobIds.contains(id);
         if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.loadout_modified")) {
-            return loadoutModified;
+            return loadoutReady && loadoutModified;
         }
         if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.loadout_unmodified")) {
-            return !loadoutModified;
+            return loadoutReady && !loadoutModified;
+        }
+        if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.behavior_modified")) {
+            return behaviorMobIds != null && behaviorMobIds.contains(id);
+        }
+        if (selectedAttributeStatus.equals("gui.mobspawncontroller.filter.behavior_unmodified")) {
+            return behaviorMobIds != null && !behaviorMobIds.contains(id);
         }
         return true;
     }
@@ -317,8 +357,8 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
         int panelWidth = panelRight - panelLeft;
         int searchWidth = panelWidth - PANEL_INSET * 2 - 96;
         int totalDropdownWidth = searchWidth + 92;
-        int modDropdownWidth = Math.max(86, totalDropdownWidth / 4);
-        int statusDropdownWidth = Math.max(104, totalDropdownWidth / 3);
+        int modDropdownWidth = Math.min(Math.max(86, totalDropdownWidth / 4), totalDropdownWidth / 3);
+        int statusDropdownWidth = Math.min(Math.max(104, totalDropdownWidth / 3), (totalDropdownWidth - modDropdownWidth - 8) / 2);
         int attributeDropdownWidth = totalDropdownWidth - modDropdownWidth - statusDropdownWidth - 8;
         int modDropdownX = listLeft;
         int statusDropdownX = listLeft + modDropdownWidth + 4;
@@ -464,49 +504,35 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
             return;
         }
 
-        int visibleCount = getDropdownVisibleCount(y, height, options.size());
-        int scrollOffset = clampDropdownScrollOffset(kind, options.size(), visibleCount);
-        int listH = visibleCount * DROPDOWN_ITEM_HEIGHT;
-        guiGraphics.fill(x, y + height, x + width, y + height + listH, 0xEE111827);
-        guiGraphics.renderOutline(x, y + height, width, listH, 0xFF4B5563);
-        boolean scrollable = options.size() > visibleCount;
-        int itemTextWidth = maxTextWidth - (scrollable ? 4 : 0);
-        for (int slot = 0; slot < visibleCount; slot++) {
-            int optionIndex = scrollOffset + slot;
-            if (optionIndex >= options.size()) break;
-            int itemY = y + height + slot * DROPDOWN_ITEM_HEIGHT;
-            boolean itemHovered = mouseX >= x && mouseX < x + width
-                    && mouseY >= itemY && mouseY < itemY + DROPDOWN_ITEM_HEIGHT;
-            if (itemHovered) {
-                guiGraphics.fill(x + 1, itemY, x + width - 1, itemY + DROPDOWN_ITEM_HEIGHT, 0xFF444444);
-            }
-            String itemText = optionText(options.get(optionIndex));
-            if (this.font.width(itemText) > itemTextWidth) {
-                itemText = this.font.plainSubstrByWidth(itemText,
-                        Math.max(0, itemTextWidth - this.font.width("..."))) + "...";
-            }
-            guiGraphics.drawString(this.font, itemText, x + 4, itemY + 3, itemHovered ? 0xFFFFFFFF : 0xFFB6C2D0);
+        FilterPopup pop=popup(y,height,options.size());
+        int offset=pop.clamp(getDropdownScrollOffset(kind));
+        setDropdownScrollOffset(kind,offset);
+        if (pop.visible()==0) return;
+        guiGraphics.fill(x,pop.top(),x+width,pop.bottom(),0xFA111827);
+        guiGraphics.renderOutline(x,pop.top(),width,pop.bottom()-pop.top(),0xFF4B5563);
+        int right=x+width-(pop.scrollable()?POPUP_GUTTER:1);
+        guiGraphics.enableScissor(x+1,pop.top(),right,pop.bottom());
+        for(int slot=0;slot<pop.visible();slot++){
+            int itemY=pop.top()+slot*DROPDOWN_ITEM_HEIGHT;
+            boolean hover=mouseX>=x && mouseX<right && mouseY>=itemY && mouseY<itemY+DROPDOWN_ITEM_HEIGHT;
+            if(hover) guiGraphics.fill(x+1,itemY,right,itemY+DROPDOWN_ITEM_HEIGHT,0xFF334155);
+            String value=options.get(offset+slot);
+            guiGraphics.drawString(this.font,trimToWidth(optionText(value),right-x-7),x+4,itemY+3,
+                    value.equals(selected)?ACCENT_COLOR:hover?0xFFFFFFFF:0xFFB6C2D0);
         }
-
-        if (scrollable) {
-            int trackX = x + width - 4;
-            int trackY = y + height + 1;
-            int trackHeight = Math.max(1, listH - 2);
-            int thumbHeight = Math.max(8, trackHeight * visibleCount / options.size());
-            int maxOffset = options.size() - visibleCount;
-            int thumbY = trackY + (maxOffset > 0
-                    ? (trackHeight - thumbHeight) * scrollOffset / maxOffset : 0);
-            guiGraphics.fill(trackX, trackY, trackX + 2, trackY + trackHeight, 0x55374151);
-            guiGraphics.fill(trackX, thumbY, trackX + 2, thumbY + thumbHeight, 0xCC7DD3FC);
+        guiGraphics.disableScissor();
+        if(pop.scrollable()){
+            int left=x+width-POPUP_GUTTER+1, thumb=pop.thumbTop(offset);
+            guiGraphics.fill(left,pop.trackTop(),x+width-2,pop.bottom()-1,0xFF334155);
+            guiGraphics.fill(left,thumb,x+width-2,thumb+pop.thumb(),capturedDropdown==kind?0xFFBAE6FD:ACCENT_COLOR);
         }
     }
 
-    private int getDropdownVisibleCount(int y, int height, int optionCount) {
-        if (optionCount <= 0) return 0;
-        int availableBelow = Math.max(DROPDOWN_ITEM_HEIGHT, this.height - (y + height) - 4);
-        int screenCapacity = Math.max(1, availableBelow / DROPDOWN_ITEM_HEIGHT);
-        return Math.min(optionCount, Math.min(DROPDOWN_MAX_VISIBLE_ITEMS, screenCapacity));
+    private FilterPopup popup(int y,int h,int n) {
+        return FilterPopup.place(this.height,y,h,n,DROPDOWN_ITEM_HEIGHT,DROPDOWN_MAX_VISIBLE_ITEMS);
     }
+
+    private int getDropdownVisibleCount(int y,int h,int n) { return popup(y,h,n).visible(); }
 
     private static String optionText(String raw) {
         String text = Component.translatable(raw).getString();
@@ -582,15 +608,16 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (super.mouseClicked(mouseX, mouseY, button)) {
+        if (button != 0) return modDropdownOpen || statusDropdownOpen || attributeDropdownOpen || super.mouseClicked(mouseX,mouseY,button);
+        if (!modDropdownOpen && !statusDropdownOpen && !attributeDropdownOpen && super.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
 
         int panelWidth = panelRight - panelLeft;
         int searchWidth = panelWidth - PANEL_INSET * 2 - 96;
         int totalDropdownWidth = searchWidth + 92;
-        int modDropdownWidth = Math.max(86, totalDropdownWidth / 4);
-        int statusDropdownWidth = Math.max(104, totalDropdownWidth / 3);
+        int modDropdownWidth = Math.min(Math.max(86, totalDropdownWidth / 4), totalDropdownWidth / 3);
+        int statusDropdownWidth = Math.min(Math.max(104, totalDropdownWidth / 3), (totalDropdownWidth - modDropdownWidth - 8) / 2);
         int attributeDropdownWidth = totalDropdownWidth - modDropdownWidth - statusDropdownWidth - 8;
         int modDropdownX = listLeft;
         int statusDropdownX = listLeft + modDropdownWidth + 4;
@@ -598,6 +625,11 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
         int dropdownY = panelTop + 50;
         int dropdownHeight = 18;
 
+        if (mouseY>=dropdownY && mouseY<dropdownY+dropdownHeight) {
+            if(mouseX>=modDropdownX && mouseX<modDropdownX+modDropdownWidth && !modDropdownOpen) {statusDropdownOpen=false;attributeDropdownOpen=false;}
+            if(mouseX>=statusDropdownX && mouseX<statusDropdownX+statusDropdownWidth && !statusDropdownOpen) {modDropdownOpen=false;attributeDropdownOpen=false;}
+            if(mouseX>=attributeDropdownX && mouseX<attributeDropdownX+attributeDropdownWidth && !attributeDropdownOpen) {modDropdownOpen=false;statusDropdownOpen=false;}
+        }
         if (handleDropdownClick(mouseX, mouseY, modDropdownX, dropdownY, modDropdownWidth, dropdownHeight,
                 availableMods, DropdownKind.MOD)) {
             return true;
@@ -619,9 +651,12 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
             int scrollBarY = listTop + (maxScroll > 0
                     ? (int) (scrollOffset / maxScroll * ((listBottom - listTop) - scrollBarH)) : 0);
             if (mouseX >= scrollBarX && mouseX < scrollBarX + scrollBarW
-                    && mouseY >= scrollBarY && mouseY < scrollBarY + scrollBarH) {
+                    && mouseY >= listTop && mouseY < listBottom) {
                 draggingScrollbar = true;
                 dragStartY = mouseY;
+                int travel=listBottom-listTop-scrollBarH;
+                if (travel>0 && (mouseY<scrollBarY || mouseY>=scrollBarY+scrollBarH))
+                    scrollOffset=Math.max(0,Math.min(getMaxScroll(),(mouseY-listTop-scrollBarH/2.0)*getMaxScroll()/travel));
                 dragStartOffset = scrollOffset;
                 return true;
             }
@@ -656,11 +691,20 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
                                         List<String> options, DropdownKind kind) {
         boolean open = isDropdownOpen(kind);
         if (open) {
-            int visibleCount = getDropdownVisibleCount(y, height, options.size());
-            int scrollOffset = clampDropdownScrollOffset(kind, options.size(), visibleCount);
-            int listH = visibleCount * DROPDOWN_ITEM_HEIGHT;
-            if (mouseX >= x && mouseX < x + width && mouseY >= y + height && mouseY < y + height + listH) {
-                int index = scrollOffset + (int) ((mouseY - (y + height)) / DROPDOWN_ITEM_HEIGHT);
+            FilterPopup pop=popup(y,height,options.size());
+            int offset=pop.clamp(getDropdownScrollOffset(kind));
+            if (mouseX>=x && mouseX<x+width && mouseY>=pop.top() && mouseY<pop.bottom()) {
+                if(pop.scrollable() && mouseX>=x+width-POPUP_GUTTER){
+                    int thumb=pop.thumbTop(offset);
+                    capturedDropdown=kind;
+                    capturedPopup=pop;
+                    boolean grabbed=mouseY>=thumb && mouseY<thumb+pop.thumb();
+                    // Preserve the subpixel thumb position, even when there are more rows than track pixels.
+                    capturedGrip=grabbed?mouseY-(pop.trackTop()+pop.travel()*(double)offset/pop.max()):pop.thumb()/2.0;
+                    if(!grabbed) setDropdownScrollOffset(kind,pop.drag(mouseY,capturedGrip));
+                    return true;
+                }
+                int index=offset+(int)((mouseY-pop.top())/DROPDOWN_ITEM_HEIGHT);
                 if (index >= 0 && index < options.size()) {
                     setSelectedDropdown(kind, options.get(index));
                     setDropdownOpen(kind, false);
@@ -746,6 +790,10 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (capturedDropdown!=null) {
+            if (button==0) capturedDropdown=null;
+            return true;
+        }
         if (draggingScrollbar) {
             draggingScrollbar = false;
             return true;
@@ -755,6 +803,10 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (capturedDropdown!=null) {
+            if (button==0) setDropdownScrollOffset(capturedDropdown,capturedPopup.drag(mouseY,capturedGrip));
+            return true;
+        }
         if (draggingScrollbar) {
             int visibleHeight = listBottom - listTop;
             int scrollBarH = Math.max(20, (int) ((double) visibleHeight * visibleHeight / contentHeight));
@@ -773,8 +825,8 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
         int panelWidth = panelRight - panelLeft;
         int searchWidth = panelWidth - PANEL_INSET * 2 - 96;
         int totalDropdownWidth = searchWidth + 92;
-        int modDropdownWidth = Math.max(86, totalDropdownWidth / 4);
-        int statusDropdownWidth = Math.max(104, totalDropdownWidth / 3);
+        int modDropdownWidth = Math.min(Math.max(86, totalDropdownWidth / 4), totalDropdownWidth / 3);
+        int statusDropdownWidth = Math.min(Math.max(104, totalDropdownWidth / 3), (totalDropdownWidth - modDropdownWidth - 8) / 2);
         int attributeDropdownWidth = totalDropdownWidth - modDropdownWidth - statusDropdownWidth - 8;
         int dropdownY = panelTop + 50;
         int dropdownHeight = 18;
@@ -787,6 +839,7 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
                 attributeDropdownWidth, dropdownHeight, attributeStatusOptions, DropdownKind.ATTRIBUTE)) {
             return true;
         }
+        if (modDropdownOpen || statusDropdownOpen || attributeDropdownOpen) return true;
         if (mouseX >= listLeft && mouseX <= listRight && mouseY >= listTop && mouseY <= listBottom) {
             scrollOffset = Math.max(0, Math.min(scrollOffset - scrollY * 20, getMaxScroll()));
             return true;
@@ -798,8 +851,8 @@ public class MobSpawnControllerScreen extends AbstractMobSpawnScreen implements 
                                        int height, List<String> options, DropdownKind kind) {
         if (!isDropdownOpen(kind)) return false;
         int visibleCount = getDropdownVisibleCount(y, height, options.size());
-        int listHeight = visibleCount * DROPDOWN_ITEM_HEIGHT;
-        if (mouseX < x || mouseX >= x + width || mouseY < y || mouseY >= y + height + listHeight) {
+        FilterPopup pop=popup(y,height,options.size());
+        if (mouseX < x || mouseX >= x + width || !((mouseY>=y && mouseY<y+height) || (mouseY>=pop.top() && mouseY<pop.bottom()))) {
             return false;
         }
         if (options.size() <= visibleCount || scrollY == 0.0) {

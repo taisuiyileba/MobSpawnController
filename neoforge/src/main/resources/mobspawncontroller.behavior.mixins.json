@@ -1,0 +1,29 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.mobspawncontroller.neoforge.behavior.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BehaviorMobAccess",
+    "BehaviorTargetAccess",
+    "MobActionsMixin",
+    "PortalBlockMixin",
+    "SlimeDeathMixin",
+    "SpawnerAiMixin",
+    "EndermanBlockGoalsMixin",
+    "NearestPlayerGoalMixin",
+    "EndermanPlayerGoalMixin",
+    "CausedBlockDamageMixin",
+    "RavagerDamageMixin",
+    "SmallFireballDamageMixin",
+    "ChickenEggMixin",
+    "FarmerWorkMixin",
+    "SnowTrailMixin",
+    "ZombieAidMixin",
+    "ElephantForageDamageMixin",
+    "WhaleDamageMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

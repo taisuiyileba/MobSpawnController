@@ -3,6 +3,13 @@ plugins {
     id 'net.neoforged.moddev'
 }
 
+sourceSets {
+    gameTest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += output + compileClasspath + sourceSets.main.runtimeClasspath
+    }
+}
+
 neoForge {
     version = neoforge_version
     parchment {
@@ -17,6 +24,11 @@ neoForge {
         client {
             client()
         }
+        behaviorGameTest {
+            type = "gameTestServer"
+            gameDirectory = project.file("build/behavior-gametest")
+            systemProperty("neoforge.enabledGameTestNamespaces", "minecraft")
+        }
         server {
             server()
         }
@@ -24,6 +36,7 @@ neoForge {
     mods {
         "${mod_id}" {
             sourceSet sourceSets.main
+            if (project.hasProperty("behaviorGameTests")) sourceSet sourceSets.gameTest
         }
     }
 }

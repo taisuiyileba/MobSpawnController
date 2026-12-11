@@ -51,6 +51,7 @@ public final class MobSpawnControllerNeoForge {
         ModCompat.setModLoadedChecker(modId -> ModList.get().isLoaded(modId));
         MobSpawnController.setConfigDirectory(FMLPaths.CONFIGDIR.get());
         MobSpawnController.init();
+        com.mobspawncontroller.neoforge.behavior.NeoBehaviors.register();
         NetworkBridge.setSender(new NeoForgePacketSender());
 
         modBus.addListener(this::registerPayloads);
@@ -69,7 +70,11 @@ public final class MobSpawnControllerNeoForge {
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar(MobSpawnController.MOD_ID).versioned("12").optional();
+        var registrar = event.registrar(MobSpawnController.MOD_ID).versioned("15").optional();
+        registrar.playToServer(com.mobspawncontroller.network.BehaviorRequest.TYPE,com.mobspawncontroller.network.BehaviorRequest.STREAM_CODEC,
+                (p,ctx)->com.mobspawncontroller.neoforge.behavior.NeoBehaviors.handle(p,(ServerPlayer)ctx.player()));
+        registrar.playToClient(com.mobspawncontroller.network.BehaviorSync.TYPE,com.mobspawncontroller.network.BehaviorSync.STREAM_CODEC,
+                (p,ctx)->ctx.enqueueWork(()->ClientRuleSync.handle(p)));
         registrar.playToServer(ServerboundToggleSpawnPayload.TYPE, ServerboundToggleSpawnPayload.STREAM_CODEC,
                 (payload, context) -> ServerboundToggleSpawnPayload.handle(payload, (ServerPlayer) context.player()));
         registrar.playToServer(ServerboundRequestRulesPayload.TYPE, ServerboundRequestRulesPayload.STREAM_CODEC,
@@ -88,7 +93,7 @@ public final class MobSpawnControllerNeoForge {
                 (payload, context) -> ServerboundRequestLoadoutPayload.handle(payload, (ServerPlayer) context.player()));
         registrar.playToServer(ServerboundSetLoadoutPayload.TYPE, ServerboundSetLoadoutPayload.STREAM_CODEC,
                 (payload, context) -> ServerboundSetLoadoutPayload.handle(payload, (ServerPlayer) context.player()));
-        registrar.playToClient(ClientboundSyncRulesPayload.TYPE, ClientboundSyncRulesPayload.STREAM_CODEC,
+        registrar.playToClient(ClientboundSyncRulesPayload.TYPE, ClientboundSyncRulesPayload.BEHAVIOR_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ClientRuleSync.handle(payload)));
         registrar.playToClient(ClientboundSyncAttributesPayload.TYPE, ClientboundSyncAttributesPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ClientRuleSync.handle(payload)));
@@ -157,7 +162,9 @@ public final class MobSpawnControllerNeoForge {
 
         @Override
         public void sendToPlayer(ServerPlayer player, CustomPacketPayload payload) {
-            PacketDistributor.sendToPlayer(player, payload);
+            if (player.connection.hasChannel(payload.type())) {
+                PacketDistributor.sendToPlayer(player, payload);
+            }
         }
     }
 }

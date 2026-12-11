@@ -1,0 +1,75 @@
+// Compatibility reproduction only; never mix these outputs into release jars.
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+
+gradle.projectsLoaded {
+    if (gradle.rootProject.findProject(':fabric') == null) return
+    gradle.rootProject.allprojects { project ->
+        project.layout.buildDirectory.set(new File(project.rootDir, 'build/modernfix-verification/' + project.name))
+    }
+}
+
+gradle.beforeProject { project ->
+    def loader = System.getProperty('msc.verify.loader', 'fabric')
+    if (project.path != ':' + loader) return
+    def modDirectory = project.rootProject.file('build/modernfix-inspection/' + loader)
+    def modernfixJar = modDirectory.listFiles().find { it.name.endsWith('.jar') }
+    if (modernfixJar == null) throw new GradleException('Download the verified ModernFix jar first')
+    if (loader == 'forge') {
+        project.plugins.withId('net.minecraftforge.gradle') {
+            project.repositories.flatDir { dirs modDirectory }
+            def modVersion = modernfixJar.name.substring('modernfix-forge-'.length(), modernfixJar.name.length() - 4)
+            project.dependencies.add('runtimeOnly', project.fg.deobf('blank:modernfix-forge:' + modVersion))
+        }
+    } else if (loader == 'fabric') {
+        project.plugins.withId('fabric-loom') {
+            project.dependencies.add('modRuntimeOnly', project.files(modernfixJar))
+        }
+    } else {
+        project.plugins.withId('net.neoforged.moddev') {
+            project.dependencies.add('runtimeOnly', project.files(modernfixJar))
+        }
+    }
+}
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    if (root.findProject(':fabric') == null) return
+    def loader = System.getProperty('msc.verify.loader', 'fabric')
+    def target = root.project(':' + loader)
+    if (loader == 'forge') {
+        // The regular development profile adds optional season mods; test the minimal pair here.
+        target.configurations.implementation.dependencies.removeAll { it.group == 'curse.maven' }
+    }
+    def runDirectory = root.file('build/modernfix-run-' + loader)
+    target.tasks.withType(JavaExec).configureEach {
+        if (name == 'runServer') {
+            javaLauncher.set(target.javaToolchains.launcherFor {
+                languageVersion = JavaLanguageVersion.of(Integer.parseInt(root.property('java_version')))
+            })
+            jvmArgs '-Dmsc.verify.audit_mixins=true', '-Dmixin.debug.export=true'
+        }
+    }
+    target.tasks.named('compileJava').configure {
+        source root.file('verification/mob-list/src/common')
+        source root.file('verification/mob-list/src/' + loader)
+    }
+    if (loader == 'fabric') {
+        target.tasks.named('processResources').configure {
+            doLast {
+                def metadata = new File(destinationDir, 'fabric.mod.json')
+                def json = new JsonSlurper().parse(metadata)
+                json.entrypoints.main.add('com.mobspawncontroller.verification.MobListVerificationFabric')
+                metadata.text = JsonOutput.prettyPrint(JsonOutput.toJson(json))
+            }
+        }
+        target.loom.runs.server.runDir(target.projectDir.toPath().relativize(runDirectory.toPath()).toString())
+        target.loom.runs.server.programArgs('--nogui')
+    } else if (loader == 'forge') {
+        target.minecraft.runs.server.workingDirectory = runDirectory
+        target.minecraft.runs.server.args '--nogui'
+    } else {
+        target.neoForge.runs.server.gameDirectory = runDirectory
+        target.neoForge.runs.server.programArgument('--nogui')
+    }
+}

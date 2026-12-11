@@ -20,10 +20,15 @@ public record ClientboundSyncRulesPayload(Map<ResourceLocation, EnumMap<MobSpawn
                                           Set<ResourceLocation> attributeModifiedMobs,
                                           Map<ResourceLocation, NaturalSpawnSettings> naturalSpawnSettings,
                                           Map<ResourceLocation, ActiveSpawnSettings> activeSpawnSettings,
-                                          Set<ResourceLocation> loadoutMobs)
+                                          Set<ResourceLocation> loadoutMobs, Set<ResourceLocation> behaviorMobs)
         implements CustomPacketPayload {
 
+    public ClientboundSyncRulesPayload(Map<ResourceLocation,EnumMap<MobSpawnType,Boolean>> rules, Set<ResourceLocation> attrs,
+            Map<ResourceLocation,NaturalSpawnSettings> natural, Map<ResourceLocation,ActiveSpawnSettings> active, Set<ResourceLocation> loadout) {
+        this(rules,attrs,natural,active,loadout,Set.of());
+    }
     public ClientboundSyncRulesPayload {
+        behaviorMobs = Set.copyOf(behaviorMobs);
         Map<ResourceLocation, EnumMap<MobSpawnType, Boolean>> ruleSnapshot = new HashMap<>();
         rules.forEach((mobId, mobRules) -> ruleSnapshot.put(mobId, new EnumMap<>(mobRules)));
         rules = Map.copyOf(ruleSnapshot);
@@ -36,14 +41,21 @@ public record ClientboundSyncRulesPayload(Map<ResourceLocation, EnumMap<MobSpawn
     public static ClientboundSyncRulesPayload current() {
         return new ClientboundSyncRulesPayload(MobSpawnManager.getAllRules(),
                 MobSpawnManager.getAttributeOverrideMobs(), MobSpawnManager.getAllNaturalSpawnSettings(),
-                MobSpawnManager.getAllActiveSpawnSettings(), MobSpawnManager.getLoadoutMobs());
+                MobSpawnManager.getAllActiveSpawnSettings(), MobSpawnManager.getLoadoutMobs(), com.mobspawncontroller.behavior.BehaviorBridge.enabled() ? com.mobspawncontroller.behavior.BehaviorStore.configuredMobs() : Set.of());
     }
 
     public static final Type<ClientboundSyncRulesPayload> TYPE =
-            new Type<>(MobSpawnController.id("sync_rules"));
+            new Type<>(MobSpawnController.id("sync_rules_v2"));
     public static final StreamCodec<RegistryFriendlyByteBuf, ClientboundSyncRulesPayload> STREAM_CODEC =
             StreamCodec.of(ClientboundSyncRulesPayload::write, ClientboundSyncRulesPayload::read);
 
+    // NeoForge-only extension: keep the Fabric schema unchanged.
+    public static final StreamCodec<RegistryFriendlyByteBuf,ClientboundSyncRulesPayload> BEHAVIOR_CODEC = StreamCodec.of((buf,payload)->{
+        write(buf,payload);buf.writeCollection(payload.behaviorMobs,net.minecraft.network.FriendlyByteBuf::writeResourceLocation);
+    },buf->{
+        var p=read(buf);return new ClientboundSyncRulesPayload(p.rules,p.attributeModifiedMobs,p.naturalSpawnSettings,p.activeSpawnSettings,p.loadoutMobs,
+                buf.readCollection(HashSet::new,net.minecraft.network.FriendlyByteBuf::readResourceLocation));
+    });
     private static ClientboundSyncRulesPayload read(RegistryFriendlyByteBuf buf) {
         int size = buf.readVarInt();
         Map<ResourceLocation, EnumMap<MobSpawnType, Boolean>> rules = new HashMap<>();

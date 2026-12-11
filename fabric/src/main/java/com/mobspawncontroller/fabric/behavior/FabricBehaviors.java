@@ -1,0 +1,58 @@
+package com.mobspawncontroller.fabric.behavior;
+
+import com.mobspawncontroller.behavior.*;
+import com.mobspawncontroller.command.MobSpawnManager;
+import com.mobspawncontroller.fabric.behavior.mixin.BehaviorMobAccess;
+import com.mobspawncontroller.fabric.behavior.mixin.BehaviorTargetAccess;
+import com.mobspawncontroller.network.*;
+import com.mobspawncontroller.platform.NetworkBridge;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.*;
+import net.minecraft.world.entity.player.Player;
+import static com.mobspawncontroller.behavior.BehaviorRule.*;
+
+public final class FabricBehaviors {
+    private FabricBehaviors() {}
+    public static void register() {
+        BehaviorBridge.enable();
+    }
+
+    public static boolean validEdit(int supported,int requested) { return (requested & ~supported)==0; }
+    public static void handle(BehaviorRequest p,ServerPlayer player) {
+        if (player==null || !player.hasPermissions(2)) return;
+        var type=BuiltInRegistries.ENTITY_TYPE.getOptional(p.mobId()).orElse(null);
+        if (type==null) return;
+        Entity example=type.create(player.serverLevel()); // Only on an OP editor request, never scan the level.
+        if (!(example instanceof Mob mob)) return;
+        int allowed=supported(mob), previous=BehaviorStore.get(p.mobId());
+        if (p.write() && validEdit(allowed,p.restrictedMask()) && previous!=p.restrictedMask()) {
+            BehaviorStore.set(p.mobId(),p.restrictedMask());
+            MobSpawnManager.save();
+            NetworkBridge.sendToPlayer(player, ClientboundSyncRulesPayload.current());
+        }
+        NetworkBridge.sendToPlayer(player,new BehaviorSync(p.mobId(),allowed,BehaviorStore.get(p.mobId()) & allowed));
+    }
+
+    public static int supported(Mob mob) {
+        int mask=TERRAIN_DAMAGE.bit()|FARMLAND.bit()|ITEM_PICKUP.bit()|PORTALS.bit()|MOUNTING.bit()
+                |SPAWNER_NO_AI.bit()|ITEM_DROPS.bit()|XP_DROPS.bit();
+        if ((mob instanceof Zombie && !(mob instanceof Husk) || mob instanceof AbstractSkeleton || mob instanceof Phantom) && !mob.fireImmune()) mask|=SUN_BURN.bit();
+        if (mob instanceof Zombie) mask|=ZOMBIE_REINFORCEMENTS.bit();
+        if (mob instanceof net.minecraft.world.entity.npc.Villager) mask|=VILLAGER_FARMING.bit();
+        if (mob instanceof net.minecraft.world.entity.animal.SnowGolem) mask|=SNOW_GOLEM_TRAIL.bit();
+        if (mob instanceof net.minecraft.world.entity.animal.Chicken) mask|=CHICKEN_EGGS.bit();
+        if (mob instanceof EnderMan) mask|=ENDERMAN_BLOCKS.bit();
+        if (mob instanceof Slime) mask|=SLIME_SPLIT.bit();
+        for(var wrapped:((BehaviorMobAccess)mob).mobspawncontroller$targets().getAvailableGoals()) {
+            if(wrapped.getGoal() instanceof NearestAttackableTargetGoal<?> goal &&
+                    Player.class.isAssignableFrom(((BehaviorTargetAccess)goal).mobspawncontroller$targetType())) {
+                mask|=ATTACK_PLAYERS.bit(); break;
+            }
+        }
+        return mask;
+    }
+
+}

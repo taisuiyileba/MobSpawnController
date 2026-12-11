@@ -14,7 +14,7 @@ public record ServerboundSetNaturalSpawnPayload(ResourceLocation mobId, NaturalS
         implements CustomPacketPayload {
 
     public static final Type<ServerboundSetNaturalSpawnPayload> TYPE =
-            new Type<>(MobSpawnController.id("set_natural_spawn"));
+            new Type<>(MobSpawnController.id("set_natural_spawn_v2"));
     public static final StreamCodec<RegistryFriendlyByteBuf, ServerboundSetNaturalSpawnPayload> STREAM_CODEC =
             StreamCodec.of(ServerboundSetNaturalSpawnPayload::write, ServerboundSetNaturalSpawnPayload::read);
 
