@@ -3,6 +3,8 @@ package com.mobspawncontroller.client.gui;
 import com.mobspawncontroller.MobSpawnController;
 import com.mobspawncontroller.active.ActiveSpawnSettings;
 import com.mobspawncontroller.attribute.MobAttributeControl;
+import com.mobspawncontroller.behavior.BehaviorBridge;
+import com.mobspawncontroller.behavior.BehaviorRule;
 import com.mobspawncontroller.client.ClientRuleSync;
 import com.mobspawncontroller.compat.SereneSeasonsCompat;
 import com.mobspawncontroller.loadout.LoadoutParsing;
@@ -18,6 +20,7 @@ import com.mobspawncontroller.network.ServerboundSetLoadoutPayload;
 import com.mobspawncontroller.network.ServerboundSetNaturalSpawnPayload;
 import com.mobspawncontroller.network.ServerboundToggleSpawnPayload;
 import com.mobspawncontroller.natural.NaturalSpawnSettings;
+import com.mobspawncontroller.natural.PlayerRestCondition;
 import com.mobspawncontroller.platform.NetworkBridge;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.netty.buffer.Unpooled;
@@ -86,8 +89,18 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
         SPAWN_RULES,
         NATURAL_SPAWN,
         ACTIVE_SPAWN,
+        BEHAVIOR,
         ATTRIBUTES,
         LOADOUT
+    }
+
+    private record BehaviorRow(BehaviorRule rule, String titleKey) {
+        static BehaviorRow section(boolean special) {
+            return new BehaviorRow(null, "gui.mobspawncontroller.behavior." + (special ? "special" : "general"));
+        }
+        static BehaviorRow option(BehaviorRule rule) {
+            return new BehaviorRow(rule, "gui.mobspawncontroller.behavior." + rule.key());
+        }
     }
 
     private enum NaturalFieldType {
@@ -140,6 +153,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
             new NaturalField("block_light_range", NaturalFieldType.RANGE),
             new NaturalField("time_range", NaturalFieldType.RANGE),
             new NaturalField("day_range", NaturalFieldType.RANGE),
+            new NaturalField("min_rest_days", NaturalFieldType.NUMBER),
             new NaturalField("moon_phase_list", NaturalFieldType.PICKER),
             new NaturalField("season_list", NaturalFieldType.PICKER),
             new NaturalField("weather", NaturalFieldType.CYCLE),
@@ -175,6 +189,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
             Map.entry("max_time", integerRule(0, 23999)),
             Map.entry("min_day", integerRule(0, Integer.MAX_VALUE)),
             Map.entry("max_day", integerRule(0, Integer.MAX_VALUE)),
+            Map.entry("min_rest_days", integerRule(1, PlayerRestCondition.MAX_DAYS)),
             Map.entry("min_local_difficulty", decimalRule(0.0, Double.MAX_VALUE)),
             Map.entry("max_local_difficulty", decimalRule(0.0, Double.MAX_VALUE))
     );
@@ -199,6 +214,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
             new NaturalField("block_light_range", NaturalFieldType.RANGE),
             new NaturalField("time_range", NaturalFieldType.RANGE),
             new NaturalField("day_range", NaturalFieldType.RANGE),
+            new NaturalField("min_rest_days", NaturalFieldType.NUMBER),
             new NaturalField("moon_phase_list", NaturalFieldType.PICKER),
             new NaturalField("season_list", NaturalFieldType.PICKER),
             new NaturalField("weather", NaturalFieldType.CYCLE),
@@ -226,6 +242,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
             Map.entry("max_height", integerRule(Integer.MIN_VALUE, Integer.MAX_VALUE)),
             Map.entry("min_day", integerRule(0, Integer.MAX_VALUE)),
             Map.entry("max_day", integerRule(0, Integer.MAX_VALUE)),
+            Map.entry("min_rest_days", integerRule(1, PlayerRestCondition.MAX_DAYS)),
             Map.entry("min_time", integerRule(0, 23999)),
             Map.entry("max_time", integerRule(0, 23999)),
             Map.entry("min_total_light", integerRule(0, 15)),
@@ -272,6 +289,14 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
     private Button cancelButton;
     private Button saveButton;
     private DetailTab activeTab = DetailTab.SPAWN_RULES;
+    private final List<DetailTab> tabs = BehaviorBridge.enabled()
+            ? List.of(DetailTab.values())
+            : List.of(DetailTab.SPAWN_RULES, DetailTab.NATURAL_SPAWN, DetailTab.ACTIVE_SPAWN,
+                    DetailTab.ATTRIBUTES, DetailTab.LOADOUT);
+    private final List<BehaviorRow> behaviorRows = new ArrayList<>();
+    private boolean behaviorLoaded;
+    private int originalBehaviorMask;
+    private int behaviorMask;
     private boolean attributesLoaded = false;
     private final Map<ResourceLocation, String> attributeInputs = new HashMap<>();
     private final Map<String, String> naturalInputs = new HashMap<>();
@@ -363,6 +388,10 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
             contentHeight = activeFields.size() * NATURAL_ROW_HEIGHT;
             return;
         }
+        if (activeTab == DetailTab.BEHAVIOR) {
+            contentHeight = behaviorRows.isEmpty() ? NATURAL_ROW_HEIGHT : behaviorRows.size() * NATURAL_ROW_HEIGHT;
+            return;
+        }
         if (activeTab == DetailTab.LOADOUT) {
             contentHeight = LOADOUT_HEADER_HEIGHT + loadoutPresets.size() * LOADOUT_CARD_HEIGHT
                     + LOADOUT_FOOTER_HEIGHT;
@@ -395,6 +424,9 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
         }
         if (attributesLoaded) {
             NetworkBridge.sendToServer(new ServerboundSetAttributesPayload(mobId, collectAttributeOverrides()));
+        }
+        if (behaviorLoaded && behaviorMask != originalBehaviorMask) {
+            BehaviorBridge.save(mobId, behaviorMask);
         }
         NetworkBridge.sendToServer(new ServerboundSetNaturalSpawnPayload(mobId, naturalSettings));
         NetworkBridge.sendToServer(new ServerboundSetActiveSpawnPayload(mobId, activeSettings));
@@ -457,6 +489,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
         putNatural("max_time", settings.maxTime());
         putNatural("min_day", settings.minDay());
         putNatural("max_day", settings.maxDay());
+        putNatural("min_rest_days", settings.minRestDays());
         loadSelector("moon_phase_list",
                 settings.moonPhases().stream().map(String::valueOf).toList(),
                 settings.excludedMoonPhases().stream().map(String::valueOf).toList());
@@ -512,6 +545,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
         putActive("max_height", settings.maxHeight());
         putActive("min_day", settings.minDay());
         putActive("max_day", settings.maxDay());
+        putActive("min_rest_days", settings.minRestDays());
         putActive("min_time", settings.minTime());
         putActive("max_time", settings.maxTime());
         putActive("min_total_light", settings.minTotalLight());
@@ -576,6 +610,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
                 parseNaturalInteger("min_total_light"), parseNaturalInteger("max_total_light"),
                 parseNaturalInteger("min_time"), parseNaturalInteger("max_time"),
                 parseNaturalInteger("min_day"), parseNaturalInteger("max_day"),
+                parseNaturalInteger("min_rest_days"),
                 selectedInts("moon_phase_list", SelectorMode.WHITELIST),
                 selectedInts("moon_phase_list", SelectorMode.BLACKLIST),
                 parseNaturalNullableDouble("min_distance"), parseNaturalNullableDouble("max_distance"),
@@ -618,6 +653,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
                 parseActiveInteger("min_distance", 24), parseActiveInteger("max_distance", 64),
                 parseActiveInteger("min_height"), parseActiveInteger("max_height"),
                 parseActiveInteger("min_day"), parseActiveInteger("max_day"),
+                parseActiveInteger("min_rest_days"),
                 parseActiveInteger("min_time"), parseActiveInteger("max_time"),
                 parseActiveInteger("min_total_light"), parseActiveInteger("max_total_light"),
                 parseActiveInteger("max_world_count"), parseActiveInteger("max_nearby_count"),
@@ -1083,6 +1119,8 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
             renderNaturalRows(guiGraphics, mouseX, mouseY);
         } else if (activeTab == DetailTab.ACTIVE_SPAWN) {
             renderActiveRows(guiGraphics, mouseX, mouseY);
+        } else if (activeTab == DetailTab.BEHAVIOR) {
+            renderBehaviorRows(guiGraphics, mouseX, mouseY);
         } else if (activeTab == DetailTab.LOADOUT) {
             renderLoadoutRows(guiGraphics, mouseX, mouseY);
         } else {
@@ -1151,6 +1189,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
             case SPAWN_RULES -> Component.translatable("gui.mobspawncontroller.tab.spawn_rules");
             case NATURAL_SPAWN -> Component.translatable("gui.mobspawncontroller.tab.natural_spawn");
             case ACTIVE_SPAWN -> Component.translatable("gui.mobspawncontroller.tab.extra_spawn");
+            case BEHAVIOR -> Component.translatable("gui.mobspawncontroller.tab.behavior");
             case ATTRIBUTES -> Component.translatable("gui.mobspawncontroller.tab.attributes");
             case LOADOUT -> Component.translatable("gui.mobspawncontroller.tab.loadout");
         };
@@ -1171,6 +1210,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
         int modifiedCount = switch (activeTab) {
             case NATURAL_SPAWN -> collectNaturalSettings().isDefault() ? 0 : 1;
             case ACTIVE_SPAWN -> collectActiveSettings().isDefault() ? 0 : 1;
+            case BEHAVIOR -> Integer.bitCount(behaviorMask);
             case LOADOUT -> loadoutPresets.size();
             default -> modifiedAttributeCount();
         };
@@ -1189,7 +1229,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
     }
 
     private int tabWidth() {
-        int count = DetailTab.values().length;
+        int count = tabs.size();
         return (panelRight - panelLeft - PANEL_INSET * 2 - 4 * (count - 1)) / count;
     }
 
@@ -1197,7 +1237,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
         int tabY = panelTop + HEADER_HEIGHT - TAB_HEIGHT - 6;
         int tabWidth = tabWidth();
         int x = panelLeft + PANEL_INSET;
-        for (DetailTab tab : DetailTab.values()) {
+        for (DetailTab tab : tabs) {
             renderTab(guiGraphics, mouseX, mouseY, x, tabY, tabWidth, tab, tabLabel(tab));
             x += tabWidth + 4;
         }
@@ -1211,7 +1251,12 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
         int line = active ? ACCENT_COLOR : 0xFF374151;
         guiGraphics.fill(x, y, x + width, y + TAB_HEIGHT, bg);
         guiGraphics.fill(x, y + TAB_HEIGHT - 1, x + width, y + TAB_HEIGHT, line);
-        guiGraphics.drawCenteredString(this.font, trimToWidth(label.getString(), width - 4), x + width / 2,
+        String caption = label.getString();
+        if (font.width(caption) > width - 4) {
+            caption = Component.translatable("gui.mobspawncontroller.tab.compact."
+                    + tab.name().toLowerCase(Locale.ROOT)).getString();
+        }
+        guiGraphics.drawCenteredString(this.font, trimToWidth(caption, width - 4), x + width / 2,
                 y + (TAB_HEIGHT - font.lineHeight) / 2, active ? 0xFFFFFFFF : 0xFFB6C2D0);
     }
 
@@ -1249,6 +1294,51 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
             guiGraphics.drawString(this.font, trimToWidth(translatedName, labelMaxWidth), labelX,
                     rowY + (ROW_HEIGHT - font.lineHeight) / 2, 0xFFE5E7EB);
             drawToggle(guiGraphics, toggleX, toggleY, editRules.getOrDefault(spawnType, true), mouseX, mouseY);
+        }
+    }
+
+    private static boolean behaviorToggleOn(BehaviorRule rule, int restrictedMask) {
+        boolean restricted = (restrictedMask & rule.bit()) != 0;
+        return rule == BehaviorRule.SPAWNER_NO_AI || rule == BehaviorRule.SLIME_SPLIT ? restricted : !restricted;
+    }
+
+    private void renderBehaviorRows(GuiGraphics graphics, int mouseX, int mouseY) {
+        int left = panelLeft + PANEL_INSET;
+        int right = panelRight - PANEL_INSET;
+        int y = listTop - (int) scrollOffset;
+        if (behaviorRows.isEmpty()) {
+            String key = behaviorLoaded ? "empty" : "loading";
+            graphics.drawString(font, Component.translatable("gui.mobspawncontroller.behavior." + key),
+                    left + 8, y + 9, 0xFF94A3B8);
+            return;
+        }
+        int toggleX = right - 6 - TOGGLE_W;
+        int textX = left + 8;
+        for (int i = 0; i < behaviorRows.size(); i++) {
+            BehaviorRow row = behaviorRows.get(i);
+            int rowY = y + i * NATURAL_ROW_HEIGHT;
+            if (rowY + NATURAL_ROW_HEIGHT <= listTop || rowY >= listBottom) continue;
+            if (row.rule() == null) {
+                graphics.fill(left, rowY + 2, right, rowY + NATURAL_ROW_HEIGHT - 2, 0xAA202630);
+                graphics.fill(left, rowY + 5, left + 2, rowY + NATURAL_ROW_HEIGHT - 5, ACCENT_COLOR);
+                graphics.drawString(font, Component.translatable(row.titleKey()), textX,
+                        rowY + (NATURAL_ROW_HEIGHT - font.lineHeight) / 2, 0xFF7DD3FC);
+                continue;
+            }
+            boolean hovered = mouseX >= left && mouseX < right && mouseY >= Math.max(rowY, listTop)
+                    && mouseY < Math.min(rowY + NATURAL_ROW_HEIGHT, listBottom);
+            graphics.fill(left, rowY, right, rowY + NATURAL_ROW_HEIGHT - 1,
+                    hovered ? ROW_HOVER_BG : i % 2 == 0 ? ROW_BG : 0x08000000);
+            if ((behaviorMask & row.rule().bit()) != 0) {
+                graphics.fill(left, rowY, left + 2, rowY + NATURAL_ROW_HEIGHT - 1, ACCENT_COLOR);
+            }
+            int width = toggleX - textX - 8;
+            graphics.drawString(font, trimToWidth(Component.translatable(row.titleKey()).getString(), width),
+                    textX, rowY + 4, 0xFFE5E7EB);
+            graphics.drawString(font, trimToWidth(Component.translatable(row.titleKey() + ".hint").getString(), width),
+                    textX, rowY + 16, 0xFF7B8794);
+            drawToggle(graphics, toggleX, rowY + (NATURAL_ROW_HEIGHT - TOGGLE_H) / 2,
+                    behaviorToggleOn(row.rule(), behaviorMask), mouseX, mouseY);
         }
     }
 
@@ -1791,6 +1881,15 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
             int index = hoveredRowIndex(mouseY, NATURAL_ROW_HEIGHT, activeFields.size());
             if (index < 0) return;
             addFieldTooltip(lines, "gui.mobspawncontroller.active." + activeFields.get(index).key());
+        } else if (activeTab == DetailTab.BEHAVIOR) {
+            int index = hoveredRowIndex(mouseY, NATURAL_ROW_HEIGHT, behaviorRows.size());
+            if (index < 0) return;
+            BehaviorRow row = behaviorRows.get(index);
+            if (row.rule() == null) return;
+            addFieldTooltip(lines, row.titleKey());
+            String stateKey = (behaviorMask & row.rule().bit()) == 0 ? "inherited" : "restricted";
+            lines.add(Component.translatable("gui.mobspawncontroller.behavior." + stateKey)
+                    .withStyle(ChatFormatting.DARK_GRAY));
         } else if (activeTab == DetailTab.LOADOUT) {
             if (renderLoadoutItemTooltip(guiGraphics, mouseX, mouseY)) return;
             addLoadoutTooltip(lines, mouseX, mouseY);
@@ -1805,13 +1904,13 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
             lines.add(Component.translatable("gui.mobspawncontroller.attributes.tooltip.source", control.source())
                     .withStyle(ChatFormatting.GRAY));
             lines.add(Component.translatable("gui.mobspawncontroller.attributes.tooltip.values",
-                            formatInputValue(control.value(), control.type()),
-                            formatInputValue(control.defaultValue(), control.type()))
+                            formatInputValue(control.value(), control),
+                            formatInputValue(control.defaultValue(), control))
                     .withStyle(ChatFormatting.GRAY));
             if (control.type() != MobAttributeControl.ControlType.BOOLEAN) {
                 lines.add(Component.translatable("gui.mobspawncontroller.attributes.tooltip.range",
-                                formatInputValue(control.minValue(), control.type()),
-                                formatInputValue(control.maxValue(), control.type()))
+                                formatInputValue(control.minValue(), control),
+                                formatInputValue(control.maxValue(), control))
                         .withStyle(ChatFormatting.DARK_GRAY));
             }
             lines.add(Component.translatable(control.overridden()
@@ -1932,7 +2031,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
 
     private void renderNumberInput(GuiGraphics guiGraphics, int x, int y, MobAttributeControl control) {
         boolean focused = control.id().equals(focusedAttributeId);
-        String valueText = attributeInputs.getOrDefault(control.id(), formatInputValue(control.value(), control.type()));
+        String valueText = attributeInputs.getOrDefault(control.id(), formatInputValue(control.value(), control));
         boolean valid = parseInputValue(valueText, control.type()) != null;
         guiGraphics.fill(x, y, x + ATTRIBUTE_INPUT_W, y + 18, 0xFF111827);
         guiGraphics.renderOutline(x, y, ATTRIBUTE_INPUT_W, 18,
@@ -2035,6 +2134,14 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
         return this.font.plainSubstrByWidth(text, maxWidth - ellipsisWidth) + ellipsis;
     }
 
+    private static String formatInputValue(double value, MobAttributeControl control) {
+        if (control.id().getNamespace().equals("mobspawncontroller") && control.id().getPath().equals("generic.scale") && Double.isFinite(value)) {
+            // Round-trip 1/16 and other exact scales when an unchanged settings screen is saved.
+            return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+        }
+        return formatInputValue(value, control.type());
+    }
+
     private static String formatInputValue(double value, MobAttributeControl.ControlType type) {
         double displayValue = type == MobAttributeControl.ControlType.PERCENT ? value * 100.0 : value;
         if (Math.abs(displayValue - Math.rint(displayValue)) < 0.001) {
@@ -2102,6 +2209,15 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
                 dragStartOffset = scrollOffset;
                 return true;
             }
+        }
+
+        if (activeTab == DetailTab.BEHAVIOR) {
+            if (button != 0 || mouseX < panelLeft + PANEL_INSET || mouseX >= panelRight - PANEL_INSET
+                    || mouseY < listTop || mouseY >= listBottom) return false;
+            int index = hoveredRowIndex((int) mouseY, NATURAL_ROW_HEIGHT, behaviorRows.size());
+            if (index < 0 || behaviorRows.get(index).rule() == null) return false;
+            behaviorMask ^= behaviorRows.get(index).rule().bit();
+            return true;
         }
 
         if (activeTab == DetailTab.ATTRIBUTES) {
@@ -2459,14 +2575,14 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
                 : value;
         attributeControls.set(index, new MobAttributeControl(control.id(), control.descriptionKey(), control.source(),
                 control.type(), sanitized, control.defaultValue(), control.minValue(), control.maxValue(), true));
-        attributeInputs.put(control.id(), formatInputValue(sanitized, control.type()));
+        attributeInputs.put(control.id(), formatInputValue(sanitized, control));
     }
 
     private void resetAttribute(int index) {
         MobAttributeControl control = attributeControls.get(index);
         attributeControls.set(index, new MobAttributeControl(control.id(), control.descriptionKey(), control.source(),
                 control.type(), control.defaultValue(), control.defaultValue(), control.minValue(), control.maxValue(), false));
-        attributeInputs.put(control.id(), formatInputValue(control.defaultValue(), control.type()));
+        attributeInputs.put(control.id(), formatInputValue(control.defaultValue(), control));
         if (control.id().equals(focusedAttributeId)) {
             focusedAttributeId = null;
         }
@@ -2496,6 +2612,8 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
                 resetNaturalSettings();
             } else if (activeTab == DetailTab.ACTIVE_SPAWN) {
                 resetActiveSettings();
+            } else if (activeTab == DetailTab.BEHAVIOR) {
+                behaviorMask = 0;
             } else if (activeTab == DetailTab.LOADOUT) {
                 resetLoadout();
             } else {
@@ -2513,7 +2631,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
         }
         int tabWidth = tabWidth();
         int x = panelLeft + PANEL_INSET;
-        for (DetailTab tab : DetailTab.values()) {
+        for (DetailTab tab : tabs) {
             if (mouseX >= x && mouseX < x + tabWidth) {
                 setActiveTab(tab);
                 return true;
@@ -2528,6 +2646,7 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
             return;
         }
         activeTab = tab;
+        if (tab == DetailTab.BEHAVIOR && !behaviorLoaded) BehaviorBridge.request(mobId);
         focusedAttributeId = null;
         focusedNaturalField = null;
         focusedActiveField = null;
@@ -2574,11 +2693,34 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
                 .thenComparing(control -> control.id().toString()));
         attributeInputs.clear();
         for (MobAttributeControl control : controls) {
-            attributeInputs.put(control.id(), formatInputValue(control.value(), control.type()));
+            attributeInputs.put(control.id(), formatInputValue(control.value(), control));
         }
         attributesLoaded = true;
         updateContentHeight();
         scrollOffset = Math.max(0, Math.min(scrollOffset, getMaxScroll()));
+    }
+
+    @Override
+    public void onBehaviorReceived(ResourceLocation id, int supportedMask, int restrictedMask) {
+        if (!this.mobId.equals(id) || behaviorLoaded) return;
+        behaviorLoaded = true;
+        originalBehaviorMask = behaviorMask = restrictedMask & supportedMask;
+        // Keep the distinctive rule in view on short screens instead of below ten general rows.
+        for (boolean special : new boolean[]{true, false}) {
+            boolean hasSection = false;
+            for (BehaviorRule rule : BehaviorRule.values()) {
+                if (rule.special() != special || (supportedMask & rule.bit()) == 0) continue;
+                if (!hasSection) {
+                    behaviorRows.add(BehaviorRow.section(special));
+                    hasSection = true;
+                }
+                behaviorRows.add(BehaviorRow.option(rule));
+            }
+        }
+        if (activeTab == DetailTab.BEHAVIOR) {
+            updateContentHeight();
+            scrollOffset = Math.min(scrollOffset, getMaxScroll());
+        }
     }
 
     @Override
@@ -2588,6 +2730,11 @@ public class MobSpawnEditScreen extends Screen implements ClientRuleSync.Receive
     @Override
     public void onLoadoutMobsReceived(Set<ResourceLocation> mobIds) {
         parent.onLoadoutMobsReceived(mobIds);
+    }
+
+    @Override
+    public void onBehaviorMobsReceived(Set<ResourceLocation> mobIds) {
+        parent.onBehaviorMobsReceived(mobIds);
     }
 
     /** Only the first response is applied so a late sync never overwrites edits made in the meantime. */

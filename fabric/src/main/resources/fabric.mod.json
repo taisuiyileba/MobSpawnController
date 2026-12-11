@@ -20,7 +20,9 @@
   },
   "mixins": [
     "mobspawncontroller.mixins.json",
-    "mobspawncontroller.fabric.mixins.json"
+    "mobspawncontroller.fabric.mixins.json",
+    "mobspawncontroller-fabric-behavior.mixins.json",
+    "mobspawncontroller-fabric-scale.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=${fabric_loader_version}",

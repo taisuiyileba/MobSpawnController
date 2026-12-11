@@ -3,6 +3,7 @@ package com.mobspawncontroller.active;
 import com.mobspawncontroller.command.MobSpawnManager;
 import com.mobspawncontroller.compat.SereneSeasonsCompat;
 import com.mobspawncontroller.natural.NaturalSpawnSettings;
+import com.mobspawncontroller.natural.PlayerRestCondition;
 import com.mobspawncontroller.natural.SpawnInterception;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -60,7 +61,12 @@ public final class ActiveSpawner {
             if (entityType == null || reachedWorldCap(level, entityType, settings.maxWorldCount())) {
                 continue;
             }
-            spawnRule(level, players, entityType, settings);
+            Integer minRestDays = settings.minRestDays();
+            List<? extends Player> eligiblePlayers = minRestDays == null ? players : players.stream()
+                    .filter(player -> PlayerRestCondition.matches(player, minRestDays)).toList();
+            if (!eligiblePlayers.isEmpty()) {
+                spawnRule(level, eligiblePlayers, entityType, settings);
+            }
         }
     }
 
@@ -87,6 +93,7 @@ public final class ActiveSpawner {
                 continue;
             }
 
+            boolean scaled = com.mobspawncontroller.platform.SpawnScaleBridge.prepare(mob);
             mob.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5,
                     level.random.nextFloat() * 360.0F, 0.0F);
             if (!level.noCollision(mob) || !mob.checkSpawnObstruction(level)) {
@@ -102,6 +109,11 @@ public final class ActiveSpawner {
                 continue;
             }
             if (!SpawnInterception.finalizeControlledSpawn(mob, level, MobSpawnType.NATURAL)) {
+                continue;
+            }
+            // Finalization can change age/variant, so recheck the actual scaled body.
+            if (scaled && (!level.noCollision(mob) || !mob.checkSpawnObstruction(level))) {
+                mob.discard();
                 continue;
             }
             if (level.addFreshEntity(mob)) {

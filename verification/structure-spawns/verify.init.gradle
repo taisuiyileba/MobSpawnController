@@ -1,0 +1,51 @@
+// Opt-in reproduction only. Do not distribute artifacts from this build.
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+
+gradle.beforeProject { project ->
+    if (project.path == ':forge' && Boolean.getBoolean('msc.verify.modded')) {
+        project.plugins.withId('net.minecraftforge.gradle') {
+            project.repositories.flatDir { dirs project.rootProject.file('build/structure-verification-mods') }
+            project.dependencies.add('runtimeOnly', project.fg.deobf('blank:alexsmobs:1.22.9'))
+            project.dependencies.add('runtimeOnly', project.fg.deobf('blank:citadel:2.6.3-1.20.1'))
+        }
+    }
+}
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    if (root.findProject(':fabric') == null) return
+    def loader = System.getProperty('msc.verify.loader', 'fabric')
+    def target = root.project(':' + loader)
+    def runDirectory = root.file('build/structure-verification-run-' + loader)
+    target.tasks.withType(JavaExec).configureEach {
+        if (name == 'runServer') {
+            javaLauncher.set(target.javaToolchains.launcherFor {
+                languageVersion = JavaLanguageVersion.of(Integer.parseInt(root.property('java_version')))
+            })
+        }
+    }
+    target.tasks.named('compileJava').configure {
+        source root.file('verification/structure-spawns/src/common')
+        source root.file('verification/structure-spawns/src/' + loader)
+    }
+    if (loader == 'fabric') {
+        target.tasks.named('processResources').configure {
+            outputs.upToDateWhen { false }
+            doLast {
+                def metadata = new File(destinationDir, 'fabric.mod.json')
+                def json = new JsonSlurper().parse(metadata)
+                json.entrypoints.main.add('com.mobspawncontroller.verification.StructureVerificationFabric')
+                metadata.text = JsonOutput.prettyPrint(JsonOutput.toJson(json))
+            }
+        }
+        target.loom.runs.server.runDir(target.projectDir.toPath().relativize(runDirectory.toPath()).toString())
+        target.loom.runs.server.programArgs('--nogui')
+    } else if (loader == 'forge') {
+        target.minecraft.runs.server.workingDirectory = runDirectory
+        target.minecraft.runs.server.args '--nogui'
+    } else {
+        target.neoForge.runs.server.gameDirectory = runDirectory
+        target.neoForge.runs.server.programArgument('--nogui')
+    }
+}

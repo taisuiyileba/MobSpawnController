@@ -6,6 +6,7 @@ import com.mobspawncontroller.platform.NetworkBridge;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.common.MinecraftForge;
@@ -54,7 +55,11 @@ public final class MobSpawnControllerForgeClient {
 
         while (OPEN_GUI_KEY.consumeClick()) {
             if (mc.screen == null) {
-                mc.setScreen(new MobSpawnControllerScreen());
+                if (MobSpawnControllerForge.hasConfigurationChannel(mc.player.connection.getConnection())) {
+                    mc.setScreen(new MobSpawnControllerScreen());
+                } else {
+                    mc.player.displayClientMessage(Component.translatable("gui.mobspawncontroller.incompatible_server"), true);
+                }
             }
         }
     }

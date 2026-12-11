@@ -23,6 +23,7 @@ import com.mobspawncontroller.platform.NetworkBridge;
 import com.mobspawncontroller.platform.ModCompat;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.Connection;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.MobSpawnType;
@@ -51,7 +52,7 @@ import java.util.function.Supplier;
 @Mod(MobSpawnController.MOD_ID)
 public final class MobSpawnControllerForge {
 
-    private static final String PROTOCOL_VERSION = "12";
+    private static final String PROTOCOL_VERSION = "16";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             MobSpawnController.id("main"),
             () -> PROTOCOL_VERSION,
@@ -66,6 +67,8 @@ public final class MobSpawnControllerForge {
         NetworkBridge.setToPlayerSender(MobSpawnControllerForge::sendToPlayer);
 
         IEventBus modBus = loadingContext.getModEventBus();
+        com.mobspawncontroller.forge.scale.ForgeMobScale.register(modBus);
+        com.mobspawncontroller.forge.behavior.ForgeBehaviors.register();
         modBus.addListener(this::commonSetup);
         MinecraftForge.EVENT_BUS.addListener(this::onServerStarting);
         MinecraftForge.EVENT_BUS.addListener(this::onServerStopping);
@@ -126,8 +129,8 @@ public final class MobSpawnControllerForge {
                         ServerboundRequestStructuresPayload::handle))
                 .add();
         CHANNEL.messageBuilder(ClientboundSyncRulesPayload.class, id++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(ClientboundSyncRulesPayload::write)
-                .decoder(ClientboundSyncRulesPayload::read)
+                .encoder(ClientboundSyncRulesPayload::writeWithBehavior)
+                .decoder(ClientboundSyncRulesPayload::readWithBehavior)
                 .consumerMainThread((payload, context) -> {
                     ClientRuleSync.handle(payload);
                     context.get().setPacketHandled(true);
@@ -161,7 +164,7 @@ public final class MobSpawnControllerForge {
                 .consumerMainThread((payload, context) -> handleServer(payload, context,
                         ServerboundSetLoadoutPayload::handle))
                 .add();
-        CHANNEL.messageBuilder(ClientboundSyncLoadoutPayload.class, id, NetworkDirection.PLAY_TO_CLIENT)
+        CHANNEL.messageBuilder(ClientboundSyncLoadoutPayload.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(ClientboundSyncLoadoutPayload::write)
                 .decoder(ClientboundSyncLoadoutPayload::read)
                 .consumerMainThread((payload, context) -> {
@@ -169,6 +172,12 @@ public final class MobSpawnControllerForge {
                     context.get().setPacketHandled(true);
                 })
                 .add();
+        CHANNEL.messageBuilder(com.mobspawncontroller.network.BehaviorRequest.class,id++,NetworkDirection.PLAY_TO_SERVER)
+                .encoder(com.mobspawncontroller.network.BehaviorRequest::write).decoder(com.mobspawncontroller.network.BehaviorRequest::read)
+                .consumerMainThread((p,ctx)->handleServer(p,ctx,com.mobspawncontroller.forge.behavior.ForgeBehaviors::handle)).add();
+        CHANNEL.messageBuilder(com.mobspawncontroller.network.BehaviorSync.class,id,NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(com.mobspawncontroller.network.BehaviorSync::write).decoder(com.mobspawncontroller.network.BehaviorSync::read)
+                .consumerMainThread((p,ctx)->{ ClientRuleSync.handle(p);ctx.get().setPacketHandled(true); }).add();
     }
 
     private static <T> void handleServer(T payload, Supplier<NetworkEvent.Context> context,
@@ -180,6 +189,10 @@ public final class MobSpawnControllerForge {
 
     private static void sendToPlayer(ServerPlayer player, Object payload) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), payload);
+    }
+
+    static boolean hasConfigurationChannel(Connection connection) {
+        return CHANNEL.isRemotePresent(connection);
     }
 
     public static void sendToServer(Object payload) {

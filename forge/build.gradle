@@ -4,6 +4,13 @@ plugins {
     id 'org.spongepowered.mixin'
 }
 
+sourceSets {
+    gameTest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += output + compileClasspath + sourceSets.main.runtimeClasspath
+    }
+}
+
 minecraft {
     mappings channel: 'official', version: minecraft_version
     copyIdeResources = true
@@ -19,14 +26,44 @@ minecraft {
                 }
             }
         }
-        client {}
+        client {
+            // Optional transform-only smoke test. No normal client startup or existing world.
+            if (project.hasProperty('scaleClientSmoke')) {
+                workingDirectory project.file('build/scale-client-smoke')
+                property 'java.awt.headless', 'true'
+                property 'org.lwjgl.glfw.libname', 'disabled-for-scale-transform-test'
+                args '--mixin.config', 'mobspawncontroller-scale-client-smoke.mixins.json'
+                mods { "${mod_id}" { source sourceSets.gameTest } }
+            }
+        }
         server {}
+        gameTestServer {
+            workingDirectory project.file('build/scale-gametest-world')
+            property 'forge.enabledGameTestNamespaces', 'minecraft'
+            mods { "${mod_id}" { source sourceSets.gameTest } }
+        }
     }
 }
 
 mixin {
     add sourceSets.main, "${mod_id}.refmap.json"
     config "${mod_id}.mixins.json"
+    config "${mod_id}-scale.mixins.json"
+    config "${mod_id}-behavior.mixins.json"
+}
+
+if (project.hasProperty('scaleClientSmoke')) {
+    tasks.matching { it.name == 'runClient' }.configureEach {
+        doFirst {
+            def cfg = project.file('build/scale-client-smoke/config/fml.toml')
+            if (!cfg.exists()) {
+                cfg.parentFile.mkdirs()
+                cfg.setText('earlyWindowControl = false\nversionCheck = false\n', 'UTF-8')
+            }
+            if (!(cfg.getText('UTF-8') =~ /(?m)^\s*earlyWindowControl\s*=\s*false\s*$/))
+                throw new GradleException('Headless scale smoke requires earlyWindowControl=false in its isolated config.')
+        }
+    }
 }
 
 repositories {

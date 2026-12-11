@@ -15,6 +15,7 @@ import com.mobspawncontroller.loadout.MobLoadout;
 import com.mobspawncontroller.loadout.MobLoadoutJsonCodec;
 import com.mobspawncontroller.natural.NaturalSpawnSettings;
 import com.mobspawncontroller.natural.NaturalSpawnSettingsJsonCodec;
+import com.mobspawncontroller.natural.PlayerRestCondition;
 import com.mobspawncontroller.natural.NaturalSpawnBoost;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -255,6 +256,7 @@ public final class MobSpawnManager {
         NATURAL_SPAWN_SETTINGS.remove(mobId);
         ACTIVE_SPAWN_SETTINGS.remove(mobId);
         LOADOUTS.remove(mobId);
+        com.mobspawncontroller.behavior.BehaviorStore.set(mobId,0);
         NaturalSpawnBoost.invalidate();
     }
 
@@ -264,6 +266,7 @@ public final class MobSpawnManager {
         NATURAL_SPAWN_SETTINGS.clear();
         ACTIVE_SPAWN_SETTINGS.clear();
         LOADOUTS.clear();
+        com.mobspawncontroller.behavior.BehaviorStore.clear();
         NaturalSpawnBoost.invalidate();
     }
 
@@ -317,6 +320,7 @@ public final class MobSpawnManager {
             mobObj.add(LOADOUT_KEY, MobLoadoutJsonCodec.encode(loadout));
         });
 
+        com.mobspawncontroller.behavior.BehaviorStore.write(root);
         try {
             Files.createDirectories(savePath.getParent());
             try (Writer writer = new BufferedWriter(new OutputStreamWriter(
@@ -344,6 +348,7 @@ public final class MobSpawnManager {
         NATURAL_SPAWN_SETTINGS.clear();
         ACTIVE_SPAWN_SETTINGS.clear();
         LOADOUTS.clear();
+        com.mobspawncontroller.behavior.BehaviorStore.clear();
         LoadoutParsing.clearCache();
         NaturalSpawnBoost.invalidate();
         if (savePath == null || !Files.exists(savePath)) {
@@ -365,6 +370,10 @@ public final class MobSpawnManager {
 
                 EnumMap<MobSpawnType, Boolean> map = new EnumMap<>(MobSpawnType.class);
                 for (Map.Entry<String, JsonElement> typeEntry : mobEntry.getValue().getAsJsonObject().entrySet()) {
+                    if (typeEntry.getKey().equals(com.mobspawncontroller.behavior.BehaviorStore.CONFIG_KEY)) {
+                        com.mobspawncontroller.behavior.BehaviorStore.read(mobId,typeEntry.getValue());
+                        continue;
+                    }
                     if (typeEntry.getKey().equals(ATTRIBUTES_KEY) && typeEntry.getValue().isJsonObject()) {
                         loadAttributeOverrides(mobId, typeEntry.getValue().getAsJsonObject());
                         continue;
@@ -528,8 +537,10 @@ public final class MobSpawnManager {
                     || (settings.maxBlockLight() != null && light > settings.maxBlockLight())) return false;
         }
 
-        if (settings.minPlayerDistance() != null || settings.maxPlayerDistance() != null) {
+        Integer minRestDays = settings.minRestDays();
+        if (minRestDays != null || settings.minPlayerDistance() != null || settings.maxPlayerDistance() != null) {
             Player nearest = level.getNearestPlayer(pos.getX(), pos.getY(), pos.getZ(), -1.0, false);
+            if (minRestDays != null && !PlayerRestCondition.matches(nearest, minRestDays)) return false;
             if (nearest == null) {
                 if (settings.maxPlayerDistance() != null) return false;
             } else {

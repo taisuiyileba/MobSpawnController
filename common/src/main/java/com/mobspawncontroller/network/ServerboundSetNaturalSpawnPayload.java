@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 
 public record ServerboundSetNaturalSpawnPayload(ResourceLocation mobId, NaturalSpawnSettings settings) {
 
-    public static final ResourceLocation ID = MobSpawnController.id("set_natural_spawn");
+    public static final ResourceLocation ID = MobSpawnController.id("set_natural_spawn_v2");
 
     public static ServerboundSetNaturalSpawnPayload read(FriendlyByteBuf buf) {
         return new ServerboundSetNaturalSpawnPayload(buf.readResourceLocation(), NaturalSpawnSettings.read(buf));

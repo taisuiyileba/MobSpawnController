@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 
 public record ServerboundSetActiveSpawnPayload(ResourceLocation mobId, ActiveSpawnSettings settings) {
 
-    public static final ResourceLocation ID = MobSpawnController.id("set_extra_spawn");
+    public static final ResourceLocation ID = MobSpawnController.id("set_extra_spawn_v2");
 
     public static ServerboundSetActiveSpawnPayload read(FriendlyByteBuf buf) {
         return new ServerboundSetActiveSpawnPayload(buf.readResourceLocation(), ActiveSpawnSettings.read(buf));

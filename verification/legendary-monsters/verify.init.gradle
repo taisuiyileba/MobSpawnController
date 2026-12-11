@@ -1,0 +1,28 @@
+// Inspection only: keep generated classes and resources out of release build directories.
+gradle.beforeProject { project ->
+    if (project.path == ':forge') {
+        project.layout.buildDirectory.set(project.rootProject.file('build/legendary-verification-artifacts/forge'))
+        project.plugins.withId('net.minecraftforge.gradle') {
+            project.repositories.flatDir { dirs project.rootProject.file('build/legendary-inspection') }
+            project.dependencies.add('runtimeOnly', project.fg.deobf('blank:legendarymonsters:2.2.4'))
+        }
+    }
+}
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    if (root.findProject(':forge') == null) return
+    def target = root.project(':forge')
+    target.tasks.named('compileJava').configure {
+        source root.file('verification/legendary-monsters/src')
+    }
+    target.tasks.withType(JavaExec).configureEach {
+        if (name == 'runServer') {
+            javaLauncher.set(target.javaToolchains.launcherFor {
+                languageVersion = JavaLanguageVersion.of(17)
+            })
+        }
+    }
+    target.minecraft.runs.server.workingDirectory = root.file('build/legendary-verification-run-forge')
+    target.minecraft.runs.server.args '--nogui'
+}

@@ -1,0 +1,22 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.mobspawncontroller.fabric.scale.mixin",
+  "refmap": "mobspawncontroller.refmap.json",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "ScaleSupplierMixin",
+    "ScaleLivingMixin",
+    "ScaleVanillaDimensionsMixin",
+    "ScalePoseMixin",
+    "ScaleShulkerMixin",
+    "ScaleRidingMixin"
+  ],
+  "client": [
+    "client.ScaleLivingRendererMixin",
+    "client.ScaleShadowMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

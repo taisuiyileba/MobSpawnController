@@ -17,6 +17,9 @@ import com.mobspawncontroller.network.ServerboundSetLoadoutPayload;
 import com.mobspawncontroller.network.ServerboundSetNaturalSpawnPayload;
 import com.mobspawncontroller.network.ServerboundToggleSpawnPayload;
 import com.mobspawncontroller.platform.NetworkBridge;
+import com.mobspawncontroller.fabric.behavior.FabricBehaviors;
+import com.mobspawncontroller.network.BehaviorRequest;
+import com.mobspawncontroller.network.BehaviorSync;
 import com.mobspawncontroller.platform.ModCompat;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.api.ModInitializer;
@@ -35,6 +38,8 @@ public final class MobSpawnControllerFabric implements ModInitializer {
         ModCompat.setModLoadedChecker(FabricLoader.getInstance()::isModLoaded);
         MobSpawnController.setConfigDirectory(FabricLoader.getInstance().getConfigDir());
         MobSpawnController.init();
+        com.mobspawncontroller.fabric.scale.FabricMobScale.register();
+        FabricBehaviors.register();
         registerPayloads();
 
         NetworkBridge.setToPlayerSender(MobSpawnControllerFabric::sendToPlayer);
@@ -47,6 +52,10 @@ public final class MobSpawnControllerFabric implements ModInitializer {
     }
 
     private static void registerPayloads() {
+        ServerPlayNetworking.registerGlobalReceiver(FabricBehaviors.REQUEST,(server,player,handler,buf,response)->{
+            var request=BehaviorRequest.read(buf);
+            server.execute(()->FabricBehaviors.handle(request,player));
+        });
         ServerPlayNetworking.registerGlobalReceiver(ServerboundToggleSpawnPayload.ID,
                 (server, player, handler, buf, responseSender) -> {
                     ServerboundToggleSpawnPayload payload = ServerboundToggleSpawnPayload.read(buf);
@@ -96,7 +105,15 @@ public final class MobSpawnControllerFabric implements ModInitializer {
 
     private static void sendToPlayer(ServerPlayer player, Object payload) {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-        if (payload instanceof ClientboundSyncRulesPayload rules) {
+        if (payload instanceof BehaviorSync sync) {
+            if (ServerPlayNetworking.canSend(player,FabricBehaviors.SYNC)) {
+                BehaviorSync.write(sync,buf); ServerPlayNetworking.send(player,FabricBehaviors.SYNC,buf);
+            }
+        } else if (payload instanceof ClientboundSyncRulesPayload rules) {
+            if (ServerPlayNetworking.canSend(player,FabricBehaviors.RULES)) {
+                ClientboundSyncRulesPayload.writeWithBehavior(rules,buf);
+                ServerPlayNetworking.send(player,FabricBehaviors.RULES,buf); return;
+            }
             if (!ServerPlayNetworking.canSend(player, ClientboundSyncRulesPayload.ID)) {
                 return;
             }

@@ -16,6 +16,9 @@ import com.mobspawncontroller.network.ServerboundSetLoadoutPayload;
 import com.mobspawncontroller.network.ServerboundSetNaturalSpawnPayload;
 import com.mobspawncontroller.network.ServerboundToggleSpawnPayload;
 import com.mobspawncontroller.platform.NetworkBridge;
+import com.mobspawncontroller.fabric.behavior.FabricBehaviors;
+import com.mobspawncontroller.network.BehaviorRequest;
+import com.mobspawncontroller.network.BehaviorSync;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.api.ClientModInitializer;
@@ -25,6 +28,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 public final class MobSpawnControllerFabricClient implements ClientModInitializer {
@@ -39,6 +43,12 @@ public final class MobSpawnControllerFabricClient implements ClientModInitialize
     @Override
     public void onInitializeClient() {
         KeyBindingHelper.registerKeyBinding(OPEN_GUI_KEY);
+        ClientPlayNetworking.registerGlobalReceiver(FabricBehaviors.SYNC,(client,handler,buf,response)->{
+            var sync=BehaviorSync.read(buf); client.execute(()->ClientRuleSync.handle(sync));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(FabricBehaviors.RULES,(client,handler,buf,response)->{
+            var sync=ClientboundSyncRulesPayload.readWithBehavior(buf); client.execute(()->ClientRuleSync.handle(sync));
+        });
         NetworkBridge.setToServerSender(MobSpawnControllerFabricClient::sendToServer);
 
         ClientPlayNetworking.registerGlobalReceiver(ClientboundSyncRulesPayload.ID,
@@ -66,7 +76,11 @@ public final class MobSpawnControllerFabricClient implements ClientModInitialize
             while (OPEN_GUI_KEY.consumeClick()) {
                 Minecraft mc = Minecraft.getInstance();
                 if (mc.player != null && mc.screen == null) {
-                    mc.setScreen(new MobSpawnControllerScreen());
+                    if (ClientPlayNetworking.canSend(ServerboundSetNaturalSpawnPayload.ID) && ClientPlayNetworking.canSend(FabricBehaviors.REQUEST)) {
+                        mc.setScreen(new MobSpawnControllerScreen());
+                    } else {
+                        mc.player.displayClientMessage(Component.translatable("gui.mobspawncontroller.incompatible_server"), true);
+                    }
                 }
             }
         });
@@ -74,7 +88,10 @@ public final class MobSpawnControllerFabricClient implements ClientModInitialize
 
     private static void sendToServer(Object payload) {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-        if (payload instanceof ServerboundToggleSpawnPayload toggle) {
+        if (payload instanceof BehaviorRequest request) {
+            if (!ClientPlayNetworking.canSend(FabricBehaviors.REQUEST)) return;
+            BehaviorRequest.write(request,buf); ClientPlayNetworking.send(FabricBehaviors.REQUEST,buf);
+        } else if (payload instanceof ServerboundToggleSpawnPayload toggle) {
             ServerboundToggleSpawnPayload.write(toggle, buf);
             ClientPlayNetworking.send(ServerboundToggleSpawnPayload.ID, buf);
         } else if (payload instanceof ServerboundRequestRulesPayload requestRules) {

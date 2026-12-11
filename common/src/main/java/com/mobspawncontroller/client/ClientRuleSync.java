@@ -31,6 +31,7 @@ public final class ClientRuleSync {
             receiver.onNaturalSpawnSettingsReceived(payload.naturalSpawnSettings());
             receiver.onActiveSpawnSettingsReceived(payload.activeSpawnSettings());
             receiver.onLoadoutMobsReceived(payload.loadoutMobs());
+            receiver.onBehaviorMobsReceived(payload.behaviorMobs());
         }
     }
 
@@ -54,7 +55,12 @@ public final class ClientRuleSync {
         }
     }
 
+    public static void handle(com.mobspawncontroller.network.BehaviorSync p) {
+        if (Minecraft.getInstance().screen instanceof Receiver receiver) receiver.onBehaviorReceived(p.mobId(),p.supportedMask(),p.restrictedMask());
+    }
+
     public interface Receiver {
+        default void onBehaviorReceived(net.minecraft.resources.ResourceLocation mobId,int supportedMask,int restrictedMask) {}
         void onRulesReceived(java.util.Map<net.minecraft.resources.ResourceLocation,
                 java.util.EnumMap<net.minecraft.world.entity.MobSpawnType, Boolean>> rules);
 
@@ -77,6 +83,9 @@ public final class ClientRuleSync {
         }
 
         default void onLoadoutMobsReceived(java.util.Set<net.minecraft.resources.ResourceLocation> mobIds) {
+        }
+
+        default void onBehaviorMobsReceived(java.util.Set<net.minecraft.resources.ResourceLocation> mobIds) {
         }
 
         default void onLoadoutReceived(net.minecraft.resources.ResourceLocation mobId,

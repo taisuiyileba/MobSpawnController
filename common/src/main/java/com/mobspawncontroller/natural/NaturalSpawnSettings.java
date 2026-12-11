@@ -23,6 +23,7 @@ public record NaturalSpawnSettings(
         Integer maxTime,
         Integer minDay,
         Integer maxDay,
+        Integer minRestDays,
         List<Integer> moonPhases,
         List<Integer> excludedMoonPhases,
         Double minPlayerDistance,
@@ -75,6 +76,7 @@ public record NaturalSpawnSettings(
         maxTime = clampNullable(maxTime, 0, 23999);
         minDay = nonNegative(minDay);
         maxDay = nonNegative(maxDay);
+        minRestDays = PlayerRestCondition.normalizeMinDays(minRestDays);
         moonPhases = immutableInts(moonPhases);
         excludedMoonPhases = immutableInts(excludedMoonPhases);
         minPlayerDistance = nonNegative(minPlayerDistance);
@@ -119,7 +121,7 @@ public record NaturalSpawnSettings(
     public static NaturalSpawnSettings defaults() {
         return new NaturalSpawnSettings(1.0, 1.0,
                 null, null, null, null,
-                null, null, null, null, List.of(), List.of(),
+                null, null, null, null, null, List.of(), List.of(),
                 null, null, null, null, null, null,
                 WeatherMode.ANY, DifficultyMode.ANY, SkyMode.ANY, FluidMode.ANY, SlimeChunkMode.ANY,
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
@@ -156,6 +158,7 @@ public record NaturalSpawnSettings(
         writeNullableInt(buf, maxTime);
         writeNullableInt(buf, minDay);
         writeNullableInt(buf, maxDay);
+        writeNullableInt(buf, minRestDays);
         writeInts(buf, moonPhases);
         writeInts(buf, excludedMoonPhases);
         writeNullableDouble(buf, minPlayerDistance);
@@ -204,7 +207,7 @@ public record NaturalSpawnSettings(
                 readNullableInt(buf), readNullableInt(buf),
                 readNullableInt(buf), readNullableInt(buf),
                 readNullableInt(buf), readNullableInt(buf),
-                readNullableInt(buf), readNullableInt(buf),
+                readNullableInt(buf), readNullableInt(buf), readNullableInt(buf),
                 readInts(buf), readInts(buf),
                 readNullableDouble(buf), readNullableDouble(buf),
                 readNullableDouble(buf), readNullableDouble(buf),

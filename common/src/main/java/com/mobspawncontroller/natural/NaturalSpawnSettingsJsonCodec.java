@@ -30,6 +30,7 @@ public final class NaturalSpawnSettingsJsonCodec {
         addNullable(json, "max_time", settings.maxTime());
         addNullable(json, "min_day", settings.minDay());
         addNullable(json, "max_day", settings.maxDay());
+        addNullable(json, "min_rest_days", settings.minRestDays());
         addIntList(json, "moon_phases", settings.moonPhases());
         addIntList(json, "excluded_moon_phases", settings.excludedMoonPhases());
         addNullable(json, "min_player_distance", settings.minPlayerDistance());
@@ -86,6 +87,7 @@ public final class NaturalSpawnSettingsJsonCodec {
                 getInteger(json, "min_total_light"), getInteger(json, "max_total_light"),
                 getInteger(json, "min_time"), getInteger(json, "max_time"),
                 getInteger(json, "min_day"), getInteger(json, "max_day"),
+                getInteger(json, "min_rest_days"),
                 getIntList(json, "moon_phases"), getIntList(json, "excluded_moon_phases"),
                 getNullableDouble(json, "min_player_distance"), getNullableDouble(json, "max_player_distance"),
                 getNullableDouble(json, "min_world_spawn_distance"),

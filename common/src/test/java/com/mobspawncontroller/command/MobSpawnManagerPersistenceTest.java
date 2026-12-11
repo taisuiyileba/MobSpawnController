@@ -38,6 +38,7 @@ class MobSpawnManagerPersistenceTest {
         activeJson.addProperty("enabled", true);
         activeJson.addProperty("chance_per_second", 0.25);
         activeJson.addProperty("max_world_count", 12);
+        activeJson.addProperty("min_rest_days", 5);
         ActiveSpawnSettings activeSettings = ActiveSpawnSettingsJsonCodec.decode(activeJson);
         Path rulesFile = tempDir.resolve("rules.json");
 
@@ -51,6 +52,7 @@ class MobSpawnManagerPersistenceTest {
         assertFalse(savedJson.contains("spawn_restrictions"));
         assertTrue(savedJson.contains("vanilla_spawn"));
         assertTrue(savedJson.contains("extra_spawn"));
+        assertTrue(savedJson.contains("min_rest_days"));
 
         MobSpawnManager.clearAll();
         assertFalse(MobSpawnManager.getAllRules().containsKey(mobId));
@@ -99,7 +101,7 @@ class MobSpawnManagerPersistenceTest {
                 10, 90,
                 null, null,
                 13000, 23000,
-                null, null,
+                null, null, 3,
                 List.of(), List.of(),
                 16.0, 64.0,
                 null, null,

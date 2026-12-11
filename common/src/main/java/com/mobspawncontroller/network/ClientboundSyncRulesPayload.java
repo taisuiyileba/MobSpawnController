@@ -2,6 +2,8 @@ package com.mobspawncontroller.network;
 
 import com.mobspawncontroller.MobSpawnController;
 import com.mobspawncontroller.active.ActiveSpawnSettings;
+import com.mobspawncontroller.behavior.BehaviorBridge;
+import com.mobspawncontroller.behavior.BehaviorStore;
 import com.mobspawncontroller.command.MobSpawnManager;
 import com.mobspawncontroller.natural.NaturalSpawnSettings;
 import net.minecraft.network.FriendlyByteBuf;
@@ -18,17 +20,27 @@ public record ClientboundSyncRulesPayload(Map<ResourceLocation, EnumMap<MobSpawn
                                           Set<ResourceLocation> attributeModifiedMobs,
                                           Map<ResourceLocation, NaturalSpawnSettings> naturalSpawnSettings,
                                           Map<ResourceLocation, ActiveSpawnSettings> activeSpawnSettings,
-                                          Set<ResourceLocation> loadoutMobs) {
+                                          Set<ResourceLocation> loadoutMobs,
+                                          Set<ResourceLocation> behaviorMobs) {
 
-    public static final ResourceLocation ID = MobSpawnController.id("sync_rules");
+    public static final ResourceLocation ID = MobSpawnController.id("sync_rules_v2");
 
     public static ClientboundSyncRulesPayload current() {
         return new ClientboundSyncRulesPayload(MobSpawnManager.getAllRules(),
                 MobSpawnManager.getAttributeOverrideMobs(), MobSpawnManager.getAllNaturalSpawnSettings(),
-                MobSpawnManager.getAllActiveSpawnSettings(), MobSpawnManager.getLoadoutMobs());
+                MobSpawnManager.getAllActiveSpawnSettings(), MobSpawnManager.getLoadoutMobs(),
+                BehaviorBridge.enabled() ? BehaviorStore.configuredMobs() : Set.of());
     }
 
     public static ClientboundSyncRulesPayload read(FriendlyByteBuf buf) {
+        return read(buf, false);
+    }
+
+    public static ClientboundSyncRulesPayload readWithBehavior(FriendlyByteBuf buf) {
+        return read(buf, true);
+    }
+
+    private static ClientboundSyncRulesPayload read(FriendlyByteBuf buf, boolean includeBehavior) {
         int size = buf.readVarInt();
         Map<ResourceLocation, EnumMap<MobSpawnType, Boolean>> rules = new HashMap<>();
         for (int i = 0; i < size; i++) {
@@ -65,8 +77,11 @@ public record ClientboundSyncRulesPayload(Map<ResourceLocation, EnumMap<MobSpawn
         for (int i = 0; i < loadoutSize; i++) {
             loadoutMobs.add(buf.readResourceLocation());
         }
+        Set<ResourceLocation> behaviorMobs = includeBehavior
+                ? buf.readCollection(HashSet::new, FriendlyByteBuf::readResourceLocation)
+                : Set.of();
         return new ClientboundSyncRulesPayload(rules, attributeModifiedMobs, naturalSpawnSettings,
-                activeSpawnSettings, loadoutMobs);
+                activeSpawnSettings, loadoutMobs, behaviorMobs);
     }
 
     public static void write(ClientboundSyncRulesPayload payload, FriendlyByteBuf buf) {
@@ -93,5 +108,10 @@ public record ClientboundSyncRulesPayload(Map<ResourceLocation, EnumMap<MobSpawn
         });
         buf.writeVarInt(payload.loadoutMobs.size());
         payload.loadoutMobs.forEach(buf::writeResourceLocation);
+    }
+
+    public static void writeWithBehavior(ClientboundSyncRulesPayload payload, FriendlyByteBuf buf) {
+        write(payload, buf);
+        buf.writeCollection(payload.behaviorMobs, FriendlyByteBuf::writeResourceLocation);
     }
 }

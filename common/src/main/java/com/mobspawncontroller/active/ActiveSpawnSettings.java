@@ -1,6 +1,7 @@
 package com.mobspawncontroller.active;
 
 import com.mobspawncontroller.natural.NaturalSpawnSettings;
+import com.mobspawncontroller.natural.PlayerRestCondition;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
@@ -22,6 +23,7 @@ public record ActiveSpawnSettings(
         Integer maxHeight,
         Integer minDay,
         Integer maxDay,
+        Integer minRestDays,
         Integer minTime,
         Integer maxTime,
         Integer minTotalLight,
@@ -76,6 +78,7 @@ public record ActiveSpawnSettings(
         maxDistance = Math.max(minDistance, maxDistance);
         minDay = nonNegative(minDay);
         maxDay = nonNegative(maxDay);
+        minRestDays = PlayerRestCondition.normalizeMinDays(minRestDays);
         minTime = clampNullable(minTime, 0, 23999);
         maxTime = clampNullable(maxTime, 0, 23999);
         minTotalLight = clampNullable(minTotalLight, 0, 15);
@@ -120,7 +123,7 @@ public record ActiveSpawnSettings(
 
     public static ActiveSpawnSettings defaults() {
         return new ActiveSpawnSettings(false, 1.0, 4, 1, 1, 24, 64,
-                null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null,
                 null, null, 32.0, PlacementMode.GROUND, true, SkyMode.ANY,
                 null, null, null, null, null, null,
                 null, null, null, null, List.of(), List.of(),
@@ -147,6 +150,7 @@ public record ActiveSpawnSettings(
         writeNullableInt(buf, maxHeight);
         writeNullableInt(buf, minDay);
         writeNullableInt(buf, maxDay);
+        writeNullableInt(buf, minRestDays);
         writeNullableInt(buf, minTime);
         writeNullableInt(buf, maxTime);
         writeNullableInt(buf, minTotalLight);
@@ -195,7 +199,7 @@ public record ActiveSpawnSettings(
                 buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
                 readNullableInt(buf), readNullableInt(buf), readNullableInt(buf), readNullableInt(buf),
                 readNullableInt(buf), readNullableInt(buf), readNullableInt(buf), readNullableInt(buf),
-                readNullableInt(buf), readNullableInt(buf), buf.readDouble(),
+                readNullableInt(buf), readNullableInt(buf), readNullableInt(buf), buf.readDouble(),
                 buf.readEnum(PlacementMode.class), buf.readBoolean(), buf.readEnum(SkyMode.class),
                 readNullableInt(buf), readNullableInt(buf),
                 readNullableDouble(buf), readNullableDouble(buf),

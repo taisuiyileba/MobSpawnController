@@ -35,7 +35,7 @@ final class AttributeIcons {
             }
         }
 
-        Item item = namespace.equals("minecraft") ? vanillaItem(path)
+        Item item = (namespace.equals("minecraft") || (namespace.equals("mobspawncontroller") && path.equals("generic.scale"))) ? vanillaItem(path)
                 : namespace.equals("forge") || namespace.equals("neoforge") ? platformItem(path) : null;
         if (item != null) {
             graphics.renderItem(ITEM_ICONS.computeIfAbsent(item, ItemStack::new), x, y);
